@@ -14,6 +14,7 @@ import { govde, hata, oturumZorunlu } from "@/lib/sunucu/api";
 import { BINALAR, LEVELLAR, KAYNAKLAR } from "@/lib/oyun/sabitler";
 import { GOREV_TURLERI, LEVEL_GOREVLERI, LEVEL_ICERIKLERI, SEYYAH_GOREVLERI, levelGorevTanimlari } from "@/lib/oyun/gorevler";
 import { TURKU_HIKAYELERI } from "@/lib/oyun/hikayeler";
+import { sinifDurumu } from "@/lib/sunucu/sinifDurumu";
 
 const GUN_MS = 24 * 60 * 60 * 1000;
 const KAYNAK_KODLARI = Object.keys(KAYNAKLAR);
@@ -216,44 +217,6 @@ function genelDogrula(g, mevcut) {
 
 // ---------- VERİ ----------
 
-async function sinifDurumu(kayitli) {
-  const d = await db();
-  const haftaBasi = turkiyeGunBasi() - 6 * GUN_MS;
-  const satirlar = await d
-    .prepare(
-      `SELECT k.id, k.ad, k.kullanici_adi, k.rol, COALESCE(o.level, 1) AS level,
-              (SELECT MAX(guncelleme) FROM gorev_ilerlemesi WHERE kullanici_id = k.id) AS gorev_son,
-              (SELECT MAX(guncelleme) FROM namaz_cetelesi WHERE kullanici_id = k.id) AS namaz_son,
-              (SELECT MAX(olusturma) FROM oturumlar WHERE kullanici_id = k.id) AS son_giris,
-              (SELECT COUNT(*) FROM gorev_ilerlemesi WHERE kullanici_id = k.id AND tamamlandi >= ?1) AS hafta_tamam,
-              (SELECT COUNT(*) FROM gorev_ilerlemesi WHERE kullanici_id = k.id AND level = COALESCE(o.level, 1) AND tamamlandi IS NOT NULL) AS level_tamam,
-              (SELECT b.ad FROM birlik_uyeleri u JOIN birlikler b ON b.id = u.birlik_id WHERE u.kullanici_id = k.id) AS birlik_ad
-         FROM kullanicilar k
-         LEFT JOIN oyuncu_durumu o ON o.kullanici_id = k.id
-        WHERE k.rol <> 'admin'
-        ORDER BY k.ad COLLATE NOCASE ASC
-        LIMIT 300`
-    )
-    .bind(haftaBasi)
-    .all();
-
-  return (satirlar.results ?? []).map((s) => {
-    const sonEtkinlik = Math.max(Number(s.gorev_son) || 0, Number(s.namaz_son) || 0) || null;
-    return {
-      id: s.id,
-      ad: s.ad,
-      kullaniciAdi: s.kullanici_adi,
-      level: s.level,
-      sonEtkinlik,
-      sonGiris: s.son_giris ?? null,
-      haftaGorev: s.hafta_tamam ?? 0,
-      levelGorevTamam: Math.min(s.level_tamam ?? 0, levelGorevTanimlari(s.level, kayitli).length),
-      levelGorevToplam: levelGorevTanimlari(s.level, kayitli).length,
-      birlik: s.birlik_ad ?? null,
-    };
-  });
-}
-
 async function moderasyonVerisi() {
   const d = await db();
   const satirlar = await d
@@ -402,7 +365,7 @@ export async function POST(request) {
       const d = await db();
       const hedef = await d.prepare("SELECT id, rol FROM kullanicilar WHERE id = ?").bind(hedefId).first();
       if (!hedef) return hata("Bu kullanıcı bulunamadı.", 404);
-      if (!["ogrenci", "rehber", "admin"].includes(g.rol)) return hata("Rol geçersiz.");
+      if (!["ogrenci", "danisman", "rehber", "admin"].includes(g.rol)) return hata("Rol geçersiz.");
       if (hedef.id === kullanici.id && g.rol !== "admin") {
         return hata("Kendi yönetici yetkini kaldıramazsın; yoksa bu panele bir daha giremezdin.");
       }

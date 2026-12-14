@@ -12,9 +12,12 @@ export default async function Home() {
   const kullanici = await aktifKullanici();
   if (!kullanici) redirect("/giris");
 
-  // E-posta doğrulanmadan oyuna girilmez. Tek istisna: e-postası hiç olmayan ESKİ hesaplar
-  // "şimdilik geç" diyebilir (7 gün); yeni hesaplar geçemez.
-  if (!kullanici.eposta_dogrulandi) {
+  // Okul / sınıf / danışman bilgisi olmayan eski hesaplar önce bilgilerini tamamlar
+  if (!kullanici.okul && kullanici.rol !== "admin") redirect("/bilgilerim");
+
+  // E-posta doğrulanmadan oyuna girilmez (Kur'an Ajandam ile kayıt olanlar hariç). E-postası hiç olmayan
+  // ESKİ hesaplar "şimdilik geç" diyebilir (7 gün).
+  if (!kullanici.ka_id && !kullanici.eposta_dogrulandi) {
     const gecti = kullanici.eposta ? false : (await cookies()).get("seyrusefer_eposta_gec")?.value === String(kullanici.id);
     if (!gecti) redirect("/dogrula");
   }

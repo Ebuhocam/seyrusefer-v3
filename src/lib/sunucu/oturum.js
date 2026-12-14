@@ -6,7 +6,7 @@ export const CEREZ = "seyrusefer_oturum";
 const OTURUM_GUN = 30;
 const OTURUM_MS = OTURUM_GUN * 24 * 60 * 60 * 1000;
 
-async function httpsBaglantisiMi() {
+export async function httpsBaglantisiMi() {
   try {
     const h = await headers();
     const proto = (h.get("x-forwarded-proto") || "").split(",")[0].trim();
@@ -60,7 +60,8 @@ export async function aktifKullanici() {
   const d = await db();
   const satir = await d
     .prepare(
-      `SELECT k.id, k.kullanici_adi, k.ad, k.rol, k.eposta, k.eposta_dogrulandi, k.kosul_onay
+      `SELECT k.id, k.kullanici_adi, k.ad, k.rol, k.eposta, k.eposta_dogrulandi, k.kosul_onay,
+              k.ka_id, k.okul, k.sinif, k.danisman_ka_id, k.danisman_ad
          FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id
         WHERE o.token_hash = ? AND o.bitis > ?`
     )

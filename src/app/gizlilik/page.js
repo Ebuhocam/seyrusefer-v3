@@ -23,7 +23,9 @@ export default function Gizlilik() {
       <h2 className={B}>Hangi verileri topluyoruz?</h2>
       <ul className={`${P} list-disc space-y-1 pl-5`}>
         <li>Kullanıcı adı, görünen ad, seçtiğin karakter ve cinsiyet bilgisi</li>
-        <li>E-posta adresi (doğrulama ve şifre sıfırlama için)</li>
+        <li>Okul, sınıf ve danışman öğretmen bilgisi</li>
+        <li>Kur&apos;an Ajandam ile kayıt olduysan: Kur&apos;an Ajandam hesap kimliğin, adın, okulun, sınıfın ve danışman öğretmeninin adı (yalnızca senin izninle alınır; T.C. kimlik numarası ve veli telefonu alınmaz)</li>
+        <li>E-posta adresi (eski hesaplarda doğrulama ve şifre sıfırlama için)</li>
         <li>Şifren (yalnızca geri döndürülemez şifrelenmiş özeti saklanır; biz de göremeyiz)</li>
         <li>Oyun ilerlemen: bina, kaynak, görev, puan, birlik ve sohbet/mesaj kayıtları</li>
         <li>Teknik veriler: oturum çerezi ve güvenlik amaçlı istek kayıtları</li>
@@ -40,7 +42,7 @@ export default function Gizlilik() {
       <p className={P}>
         Verilerin yalnızca hizmetin çalışması için gereken altyapı sağlayıcılarında işlenir: barındırma ve veritabanı için
         Cloudflare, doğrulama e-postalarının gönderimi için Resend. Bu sağlayıcıların sunucuları yurt dışında olabilir. Sınıf
-        ilerlemesi, platformu kullandıran öğretmen/yönetici tarafından görülebilir.
+        ilerlemesi, platformu kullandıran öğretmen/yönetici ve danışman öğretmenin tarafından görülebilir.
       </p>
 
       <h2 className={B}>Çocukların verileri</h2>

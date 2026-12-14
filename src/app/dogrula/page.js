@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function DogrulaSayfasi() {
   const kullanici = await aktifKullanici();
   if (!kullanici) redirect("/giris");
-  if (kullanici.eposta_dogrulandi) redirect("/");
+  if (kullanici.eposta_dogrulandi || kullanici.ka_id) redirect("/");
   return (
     <DogrulaFormu
       eposta={kullanici.eposta ?? ""}

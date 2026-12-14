@@ -56,9 +56,19 @@ export default function SifreSifirlaFormu() {
   return (
     <KartKabugu baslik="Şifremi unuttum">
       {asama === "istek" && (
-        <form onSubmit={kodIste} className="space-y-3">
-          <p className="text-sm text-amber-100/90">
-            Kullanıcı adını ve hesabına bağlı <b>doğrulanmış</b> e-posta adresini yaz; sana bir kod gönderelim.
+        <div className="mb-4 space-y-2 text-center">
+          <p className="text-sm text-amber-100/90">Kur&apos;an Ajandam hesabına giriş yap, yeni şifreni hemen belirle.</p>
+          <a href="/api/ka/basla?amac=sifre" className="varak-dugme block w-full rounded-2xl py-3 text-sm font-black">
+            📖 Kur&apos;an Ajandam ile şifremi yenile
+          </a>
+        </div>
+      )}
+
+      {asama === "istek" && (
+        <form onSubmit={kodIste} className="space-y-3 border-t border-amber-500/20 pt-4">
+          <p className="text-xs text-amber-100/80">
+            <b>Eski hesaplar için:</b> Kur&apos;an Ajandam&apos;a bağlı değilsen kullanıcı adını ve hesabına bağlı <b>doğrulanmış</b>
+            e-posta adresini yaz; sana bir kod gönderelim.
           </p>
           <input required value={kullaniciAdi} onChange={(e) => setKullaniciAdi(e.target.value)} placeholder="Kullanıcı adı" autoComplete="username" autoCapitalize="none" className={GIRDI_SINIFI} />
           <input required type="email" value={eposta} onChange={(e) => setEposta(e.target.value)} placeholder="E-posta adresi" autoComplete="email" className={GIRDI_SINIFI} />

@@ -129,6 +129,17 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
             <span className="hidden sm:inline kisa:hidden!">Yönetim</span>
           </Link>
         )}
+
+        {kullanici?.rol === "danisman" && (
+          <Link
+            href="/danisman"
+            title="Danışman öğrencilerimin ilerlemesi"
+            className="ust-levha flex items-center gap-1 rounded-2xl px-2.5 py-2 text-xs font-black text-emerald-200"
+          >
+            <span aria-hidden="true">🧑‍🏫</span>
+            <span className="hidden sm:inline kisa:hidden!">Öğrencilerim</span>
+          </Link>
+        )}
       </div>
 
       {/* Mutluluk + kaynaklar */}
