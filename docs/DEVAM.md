@@ -1,6 +1,6 @@
 # Seyrüsefer v3 — Devam Notu (Handoff)
 
-Son güncelleme: 17 Kasım 2026 (Claude sohbet oturumu → Claude Code'a devir)
+Son güncelleme: 14 Aralık 2026
 
 Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe konuşur; değişiklikleri sade Türkçeyle, ne işe yaradığını anlatarak açıkla. Komutları mümkünse sen çalıştır, onun yazması gerekiyorsa tam komutu ver.
 
@@ -70,3 +70,18 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - Binalar: Otağ (birlik), Ulu Cami (`CamiCemaatKutusu`), Medrese = Ortak Çalışma Salonu (`OrtakCalismaSalonu`, `/api/birlik/calisma`), Takas Merkezi (`TakasMerkezi`, `/api/birlik/takas`, emanetli teklif), Haberleşme Kulesi (birlik sohbeti + kötü söz filtresi `ekTablolar.kotuSozVarMi` + 🚩 şikâyet, 2 şikâyette gizlenir), Talimhane (`SancakTalimi`, `/api/birlik/talim`, `lib/oyun/talim.js`, soru bankası `lib/oyun/soruBankasi.js` 160 soru %50 DKAB).
 - Yeni tablolar `lib/sunucu/ekTablolar.js` içinde ilk istekte kurulur (göç dosyası `migrations/0007_birlik_meydani.sql`).
 - Eksik görseller: Talimhane ve Haberleşme Kulesi dış görünüşü (şimdilik oyun çadırı resmi / 🕊️ mühür).
+
+## 14 Aralık 2026 — Açılış öncesi: e-posta, bildirim, PWA, harita performansı
+- **Kayıt e-postalı:** 6 haneli kod ile doğrulama (`/dogrula`, Resend; günlük 100 / aylık 3000 sınırı — açılış günü çok kayıt gelirse dolabilir). Bir e-postaya en çok 3 hesap. Şifre sıfırlama e-postayla (`/sifremi-unuttum`). Eski hesaplar girişte e-posta ekler (7 gün "sonra" hakkı). Kullanım koşulları ve gizlilik sayfaları taslak (`src/lib/yasal.js`, `destek@seyrusefer.org` yönlendirmesi kontrol edilmeli).
+- **Bildirim:** Firebase Cloud Messaging (proje `seyrusefer-afead`), her gün 17.30 hatırlatma (Cloudflare cron `30 14 * * *`, `custom-worker.js` → `/api/bildirim/gunluk`). Admin → "🔔 Bildirim Gönder" ile seçili öğrenciye/herkese. Gizli anahtarlar: `RESEND_API_KEY`, `FIREBASE_SERVICE_ACCOUNT` (Cloudflare secret).
+- **PWA:** yükle düğmesi + iPhone yönergesi (`KurulumDavet.js`), simgeler `scripts/pwa-ikon-uret.mjs`.
+- **Hafif mod** (`lib/hafifMod.js`, `HafifOlcer.js`): kare hızı düşük cihazda kendiliğinden açılır, üst bardaki ⚡ ile elle açılıp kapanır.
+- **Harita kasmasının asıl sebepleri bulundu ve düzeltildi** (başsız Edge + CDP ile ölçüldü, eski/yeni yan yana):
+  1. Dolu tarladaki ~280 başak SVG'si tüm haritayı kaplıyordu ve her karede yeniden hesaplanıp boyanıyordu → SVG artık yalnızca tarla kutusu kadar, salınım dış kutuda (ekran kartı yürütür).
+  2. Köylüler her karede `left/top/z-index` değiştiriyordu (tüm harita düzeni + katmanlar baştan) → artık yalnızca `transform`; z-index ve yön yalnızca değişince yazılır, yön çevirme tuvalin içinde.
+  3. Bütün canlı efektler tek ortak saatte, saniyede en çok 30 (zayıf cihazda 20) kez güncellenir; harita kaydırılırken/yakınlaştırılırken efektler bekler (`canliEfektleriBeklet`).
+  4. Gün ışığı karışım katmanları (multiply/soft-light) ve gece ışıkları tuvali etkisizken (öğlen) gizlenir.
+  5. Haritanın büyük gölgesi/çerçevesi ayrı öğe (`data-harita-cerceve`): haritanın içi her değiştiğinde 90 px'lik gölge yeniden çizilmiyor. Harita (`data-harita-tuval`) kalıcı ayrı ekran kartı katmanı (`will-change: transform`).
+  6. Yakınlaştırma: hareket sürerken yalnızca CSS transform ile önizleme, hareket bitince gerçek boyut tek seferde uygulanır (tekerlek, çimdik, +/−/Tümünü gör).
+  - Sonuç (1920×1080, prize takılı dizüstü): boşta 40-48 → 60 kare/sn, ana işlemci yükü ~%97 → ~%17; 4 kat yavaş işlemcide boşta 2-6 → 15-34 kare/sn; yakınlaştırma 13-22 → 27-34 kare/sn.
+  - Bilinen: sonsuz CSS animasyonları (`animate-bounce` "Buraya Tıkla", boş arsadaki `animate-pulse`, başak salınımı) ekran kartında çalışsa bile tarayıcıyı her karede haritayı boyamaya zorluyor; gerekirse ortak saate taşınabilir. Rehberin harf harf yazımı da yazarken her harfte yeniden boyatıyor.

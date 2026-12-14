@@ -38,20 +38,39 @@ const lerp = (a, b, u) => a + (b - a) * u;
 const kenet = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // ---------- Paylaşılan tek animasyon döngüsü ----------
+// Bütün canlı efektler aynı karede güncellenir ve döngü saniyede en çok 30 (zayıf cihazda 20) kez çalışır.
+// Aradaki karelerde sayfada hiçbir şey değişmez; tarayıcı o kareleri neredeyse bedavaya çizer.
+// Harita kaydırılırken/yakınlaştırılırken efektler kısa süre bekler: kaydırma akıcı kalır.
 const ticker = {
   aboneler: new Set(),
   raf: 0,
   son: 0,
   aktif: true,
   dinliyor: false,
+  aralik: 0,
+  bekleBitis: 0,
 };
+
+function tickerAraligi() {
+  if (!ticker.aralik) ticker.aralik = grafikProfili().ad === "dusuk" ? 1 / 20 : 1 / 30;
+  return ticker.aralik;
+}
 
 function tickerDongu(ts) {
   ticker.raf = requestAnimationFrame(tickerDongu);
-  const dt = Math.min(0.1, Math.max(0.0005, (ts - ticker.son) / 1000));
+  if (ts < ticker.bekleBitis) return;
+  const gecen = (ts - ticker.son) / 1000;
+  // 4 ms pay: 60 Hz ekranda tam iki karede bir çalışsın, titreşimle kare kaçırmasın
+  if (gecen < tickerAraligi() - 0.004) return;
+  const dt = Math.min(0.1, Math.max(0.0005, gecen));
   ticker.son = ts;
   const t = ts / 1000;
   for (const fn of ticker.aboneler) fn(t, dt);
+}
+
+/** Harita kaydırılırken/yakınlaştırılırken çağrılır: efektler hareket bitene kadar bekler. */
+export function canliEfektleriBeklet(ms = 180) {
+  ticker.bekleBitis = performance.now() + ms;
 }
 
 function tickerGuncelle() {
@@ -90,6 +109,9 @@ function tickerAktifAyarla(v) {
   ticker.aktif = v;
   tickerGuncelle();
 }
+
+// Hafif mod açılıp kapanınca profil değişir: döngü hızı yeniden hesaplansın
+if (typeof window !== "undefined") hafifAbone(() => (ticker.aralik = 0));
 
 // ---------- prefers-reduced-motion ----------
 // Hafif mod da (akıllı tahta / zayıf cihaz) "az hareket" sayılır: efekt döngüleri hiç çalışmaz
@@ -1184,10 +1206,14 @@ function GeceIsiklariKatmani({ isikRef, hareketsiz }) {
       const p = isikRef.current;
       const lamba = p ? p.lamba : 0;
       if (lamba < 0.02) {
-        if (!bos) ctx.clearRect(0, 0, W, H);
+        if (!bos) {
+          ctx.clearRect(0, 0, W, H);
+          canvas.style.display = "none";
+        }
         bos = true;
         return;
       }
+      if (bos) canvas.style.display = "";
       bos = false;
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = "lighter";
@@ -1493,9 +1519,14 @@ export default function CanliKoySahnesi({ katman = "koy", insanSayisi = 5, aktif
       son = h;
       const p = isikHesapla(h);
       isikRef.current = p;
-      if (carpRef.current) carpRef.current.style.backgroundColor = `rgb(${rgb(p.mul)})`;
+      // Karışım (blend) katmanları ekran kartına en pahalı iştir: etkisizken (öğle saatleri) tamamen gizlenir
+      if (carpRef.current) {
+        carpRef.current.style.display = p.mul.every((c) => c >= 250) ? "none" : "";
+        carpRef.current.style.backgroundColor = `rgb(${rgb(p.mul)})`;
+      }
       if (sicakRef.current) {
         const a = p.sa;
+        sicakRef.current.style.display = a < 0.02 ? "none" : "";
         sicakRef.current.style.background =
           `radial-gradient(ellipse 95% 85% at ${(p.gx * 100).toFixed(1)}% 0%, rgba(${rgb(p.sic)},${a.toFixed(3)}) 0%, ` +
           `rgba(${rgb(p.sic)},${(a * 0.45).toFixed(3)}) 55%, rgba(${rgb(p.sic)},${(a * 0.12).toFixed(3)}) 100%)`;
@@ -1529,22 +1560,37 @@ export default function CanliKoySahnesi({ katman = "koy", insanSayisi = 5, aktif
       const kutu = koyluKutuRef.current[i];
       const cv = koyluCvRef.current[i];
       if (!k || !kutu || !cv) return;
-      kutu.style.left = `${k.x.toFixed(2)}%`;
-      kutu.style.top = `${k.y.toFixed(2)}%`;
-      kutu.style.zIndex = String(Math.round(k.y * 2));
-      cv.style.transform = `scaleX(${k.yon})`;
-      if (k.sonKare !== kare && sayfalar[i]) {
+      // Konum yalnızca transform ile değişir (ekran kartı taşır); left/top/z-index her karede
+      // değişince tarayıcı tüm haritanın düzenini ve katmanlarını baştan hesaplıyordu.
+      const konum = `translate(${k.x.toFixed(3)}%, ${k.y.toFixed(3)}%)`;
+      if (k.sonKonum !== konum) {
+        kutu.style.transform = konum;
+        k.sonKonum = konum;
+      }
+      const z = Math.round(k.y * 2);
+      if (k.sonZ !== z) {
+        kutu.style.zIndex = String(z);
+        k.sonZ = z;
+      }
+      if ((k.sonKare !== kare || k.sonYon !== k.yon) && sayfalar[i]) {
         const ctx = cv.getContext("2d");
         if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, SW, SH);
+          // Yön çevirme tuvalin içinde: öğenin stilini değiştirmez
+          if (k.yon < 0) ctx.setTransform(-1, 0, 0, 1, SW, 0);
           ctx.drawImage(sayfalar[i], kare * SW, 0, SW, SH, 0, 0, SW, SH);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
           k.sonKare = kare;
+          k.sonYon = k.yon;
         }
       }
     };
 
     for (let i = 0; i < koyluSayisi; i++) {
       ajanRef.current[i].sonKare = -1;
+      ajanRef.current[i].sonKonum = "";
+      ajanRef.current[i].sonZ = -1;
       goster(i, 0);
     }
     if (hareketsiz) return undefined;
@@ -1573,43 +1619,50 @@ export default function CanliKoySahnesi({ katman = "koy", insanSayisi = 5, aktif
           {KOYLU_PROFILI.slice(0, koyluSayisi).map((pr, idx) => {
             const bas = PATIKA_DUGUMLERI[pr.baslangic];
             return (
+              // Dış kutu haritayla aynı boyda: translate(x%, y%) haritanın yüzdesi kadar kaydırır
               <div
                 key={`koylu_${idx}`}
                 ref={(el) => {
                   koyluKutuRef.current[idx] = el;
                 }}
-                className="pointer-events-none absolute"
+                className="pointer-events-none absolute inset-0"
                 style={{
-                  left: `${bas.x}%`,
-                  top: `${bas.y}%`,
-                  width: "1.8%",
-                  minWidth: "calc(22px * var(--isaret-olcek, 1))",
-                  maxWidth: "calc(32px * var(--isaret-olcek, 1))",
-                  aspectRatio: `${SW} / ${SH}`,
-                  transform: "translate(-50%, -90%)",
+                  transform: `translate(${bas.x}%, ${bas.y}%)`,
+                  willChange: "transform",
                   zIndex: Math.round(bas.y * 2),
                 }}
               >
                 <div
-                  className="absolute"
+                  className="absolute top-0 left-0"
                   style={{
-                    left: "50%",
-                    top: "44%",
-                    width: "230%",
-                    height: "170%",
-                    transform: "translate(-50%, -50%)",
-                    background: "radial-gradient(circle, rgba(255,190,90,0.55) 0%, rgba(255,150,50,0.18) 38%, rgba(255,150,50,0) 68%)",
-                    opacity: "var(--seyir-gece, 0)",
+                    width: "1.8%",
+                    minWidth: "calc(22px * var(--isaret-olcek, 1))",
+                    maxWidth: "calc(32px * var(--isaret-olcek, 1))",
+                    aspectRatio: `${SW} / ${SH}`,
+                    transform: "translate(-50%, -90%)",
                   }}
-                />
-                <canvas
-                  ref={(el) => {
-                    koyluCvRef.current[idx] = el;
-                  }}
-                  width={SW}
-                  height={SH}
-                  className="relative block h-full w-full select-none"
-                />
+                >
+                  <div
+                    className="absolute"
+                    style={{
+                      left: "50%",
+                      top: "44%",
+                      width: "230%",
+                      height: "170%",
+                      transform: "translate(-50%, -50%)",
+                      background: "radial-gradient(circle, rgba(255,190,90,0.55) 0%, rgba(255,150,50,0.18) 38%, rgba(255,150,50,0) 68%)",
+                      opacity: "var(--seyir-gece, 0)",
+                    }}
+                  />
+                  <canvas
+                    ref={(el) => {
+                      koyluCvRef.current[idx] = el;
+                    }}
+                    width={SW}
+                    height={SH}
+                    className="relative block h-full w-full select-none"
+                  />
+                </div>
               </div>
             );
           })}

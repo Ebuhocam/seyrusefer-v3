@@ -19,7 +19,7 @@ import Kutlama from "./Kutlama";
 import Panel from "./Panel";
 import GelistiriciPaneli from "./GelistiriciPaneli";
 import RehberKarakter, { REHBER_ADIMLARI, ilkEksikRehberAdimi } from "./RehberKarakter";
-import CanliKoySahnesi from "./CanliKoySahnesi";
+import CanliKoySahnesi, { canliEfektleriBeklet } from "./CanliKoySahnesi";
 
 const HARITA_ORAN = 1710 / 920;
 const ZOOM_ENCOK = 2.2;
@@ -218,6 +218,7 @@ export default function KoyHaritasi({ baslangic }) {
     if (!oyun.hazir || !el) return undefined;
     const kap = el.querySelector("[data-harita-kap]");
     const harita = el.querySelector("[data-harita-tuval]");
+    const cerceve = el.querySelector("[data-harita-cerceve]");
     if (!kap || !harita) return undefined;
     const k = zoomRef.current;
     let raf = 0;
@@ -239,6 +240,7 @@ export default function KoyHaritasi({ baslangic }) {
 
     // Haritanın (0-1, 0-1) noktası ekrandaki x,y'de kalacak şekilde boyutu uygula
     const uygula = (z, anc) => {
+      canliEfektleriBeklet();
       const s = sinirlar();
       k.z = z;
       const cw = el.clientWidth;
@@ -249,6 +251,7 @@ export default function KoyHaritasi({ baslangic }) {
       kap.style.paddingTop = kap.style.paddingBottom = `${ch * 0.28 * oran}px`;
       kap.style.minWidth = `${s.w0 * z + cw * 0.36 * oran}px`;
       harita.style.width = `${s.w0 * z}px`;
+      if (cerceve) cerceve.style.width = harita.style.width;
       // Uzaklaştıkça işaretler (düğmeler, etiketler, kilitler) de haritayla birlikte küçülür
       harita.style.setProperty("--isaret-olcek", String(Math.max(0.4, Math.min(1, z))));
       // Düzeni zorla oku, sonra odak noktasını sabitle
@@ -262,13 +265,55 @@ export default function KoyHaritasi({ baslangic }) {
       const ust = el.scrollTop + y - harita.offsetTop;
       return { x, y, u: sol / harita.offsetWidth, v: ust / harita.offsetHeight };
     };
+
+    // ÖNİZLEME: yakınlaştırma/çimdik sürerken harita yalnızca ekran kartında büyütülüp küçültülür
+    // (CSS transform; düzen yeniden hesaplanmaz, hiçbir şey yeniden çizilmez). Hareket bitince gerçek
+    // boyut tek seferde uygulanır ve harita yeniden netleşir. Her karede gerçek boyutu değiştirmek
+    // bütün haritayı her karede yeniden çizdiriyordu.
+    let onizleme = null; // { anc: {u,v,x,y}, ox, oy, zv, x, y, hedefX?, hedefY? }
+    const onizlemeOgeleri = cerceve ? [harita, cerceve] : [harita];
+    const onizlemeBasla = (x, y, sabitAnc) => {
+      const anc = sabitAnc ?? ankaral(x, y);
+      onizleme = { anc, ox: anc.u * harita.offsetWidth, oy: anc.v * harita.offsetHeight, zv: k.z, x: anc.x, y: anc.y };
+      for (const o of onizlemeOgeleri) o.style.transformOrigin = `${onizleme.ox}px ${onizleme.oy}px`;
+    };
+    const onizle = (zv, x, y) => {
+      if (!onizleme) return;
+      canliEfektleriBeklet();
+      onizleme.zv = zv;
+      onizleme.x = x;
+      onizleme.y = y;
+      const donusum = `translate(${x - onizleme.anc.x}px, ${y - onizleme.anc.y}px) scale(${zv / k.z})`;
+      for (const o of onizlemeOgeleri) o.style.transform = donusum;
+    };
+    const onizlemeBitir = () => {
+      if (!onizleme) return;
+      const o = onizleme;
+      onizleme = null;
+      for (const e of onizlemeOgeleri) {
+        e.style.transform = "";
+        e.style.transformOrigin = "";
+      }
+      uygula(o.zv, { u: o.anc.u, v: o.anc.v, x: o.x, y: o.y });
+    };
+
     const dongu = () => {
       raf = 0;
-      const fark = k.hedef - k.z;
-      const yeni = Math.abs(fark) < 0.002 ? k.hedef : k.z + fark * 0.3;
-      uygula(yeni, k.anc);
-      if (yeni !== k.hedef) raf = requestAnimationFrame(dongu);
-      else bildir();
+      if (!onizleme) return;
+      const fark = k.hedef - onizleme.zv;
+      const bitti = Math.abs(fark) < 0.002;
+      const yeni = bitti ? k.hedef : onizleme.zv + fark * 0.3;
+      let { x, y } = onizleme;
+      if (onizleme.hedefX !== undefined) {
+        x = bitti ? onizleme.hedefX : x + (onizleme.hedefX - x) * 0.3;
+        y = bitti ? onizleme.hedefY : y + (onizleme.hedefY - y) * 0.3;
+      }
+      onizle(yeni, x, y);
+      if (!bitti) raf = requestAnimationFrame(dongu);
+      else {
+        onizlemeBitir();
+        bildir();
+      }
     };
     let bildirZaman = 0;
     const bildir = () => {
@@ -276,16 +321,29 @@ export default function KoyHaritasi({ baslangic }) {
       bildirZaman = setTimeout(() => setZoomGosterge(Math.round(k.z * 100)), 120);
     };
     const hedefeGit = (z, x, y) => {
+      // İmleç başka bir yere geçtiyse önceki önizlemeyi bitir, yeni noktadan başla
+      if (onizleme && (onizleme.hedefX !== undefined || Math.hypot(x - onizleme.anc.x, y - onizleme.anc.y) > 40)) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        onizlemeBitir();
+      }
+      if (!onizleme) onizlemeBasla(x, y);
       k.hedef = sinirla(z);
-      k.anc = ankaral(x, y);
       if (!raf) raf = requestAnimationFrame(dongu);
     };
     k.hedefeGit = hedefeGit;
     k.tumunuGor = () => {
-      const s = sinirlar();
-      k.hedef = s.enAz;
-      k.anc = { x: el.clientWidth / 2, y: el.clientHeight / 2, u: 0.5, v: 0.5 };
-      if (!raf) raf = requestAnimationFrame(dongu);
+      cancelAnimationFrame(raf);
+      raf = 0;
+      onizlemeBitir();
+      // Haritanın ortası ekranın ortasına kayarken uzaklaşır
+      const x0 = harita.offsetLeft + 0.5 * harita.offsetWidth - el.scrollLeft;
+      const y0 = harita.offsetTop + 0.5 * harita.offsetHeight - el.scrollTop;
+      onizlemeBasla(x0, y0, { u: 0.5, v: 0.5, x: x0, y: y0 });
+      onizleme.hedefX = el.clientWidth / 2;
+      onizleme.hedefY = el.clientHeight / 2;
+      k.hedef = sinirlar().enAz;
+      raf = requestAnimationFrame(dongu);
     };
     k.merkez = (carpan) => hedefeGit(k.hedef * carpan, el.clientWidth / 2, el.clientHeight / 2);
 
@@ -312,8 +370,12 @@ export default function KoyHaritasi({ baslangic }) {
         const r = el.getBoundingClientRect();
         const mx = (a.clientX + b.clientX) / 2 - r.left;
         const my = (a.clientY + b.clientY) / 2 - r.top;
+        cancelAnimationFrame(raf);
+        raf = 0;
+        onizlemeBitir();
         k.hedef = k.z;
-        t = { mod: "cimdik", d0: Math.max(mesafe(a, b), 1), z0: k.z, anc: ankaral(mx, my) };
+        onizlemeBasla(mx, my);
+        t = { mod: "cimdik", d0: Math.max(mesafe(a, b), 1), z0: k.z, z: k.z, mx, my };
         k.tikEngel = performance.now() + 100000;
       } else if (e.touches.length === 1) {
         const a = e.touches[0];
@@ -332,9 +394,9 @@ export default function KoyHaritasi({ baslangic }) {
         t.z = sinirla(t.z0 * (mesafe(a, b) / t.d0));
         if (!t.raf) {
           t.raf = requestAnimationFrame(() => {
+            if (!t || t.mod !== "cimdik") return;
             t.raf = 0;
-            k.hedef = t.z;
-            uygula(t.z, { ...t.anc, x: t.mx, y: t.my });
+            onizle(t.z, t.mx, t.my);
           });
         }
       } else if (t.mod === "kaydir" && e.touches.length === 1) {
@@ -356,6 +418,12 @@ export default function KoyHaritasi({ baslangic }) {
         }
       }
     };
+    // Çimdik bitti: son görüntüyü gerçek boyut olarak uygula
+    const cimdikBitir = (c) => {
+      onizle(c.z, c.mx, c.my);
+      onizlemeBitir();
+      k.hedef = k.z;
+    };
     const dokunBitir = (e) => {
       if (!t) return;
       const eski = t;
@@ -363,6 +431,7 @@ export default function KoyHaritasi({ baslangic }) {
         t = null;
         if (eski.mod === "cimdik") {
           cancelAnimationFrame(eski.raf);
+          cimdikBitir(eski);
           k.tikEngel = performance.now() + 400;
           bildir();
         } else if (eski.hareket) {
@@ -389,18 +458,25 @@ export default function KoyHaritasi({ baslangic }) {
         // Bir parmak kalktı: kalan parmakla kaydırmaya geç (çimdik bitişi tıklamayı engeller)
         const a = e.touches[0];
         cancelAnimationFrame(eski.raf);
+        cimdikBitir(eski);
         k.tikEngel = performance.now() + 400;
         t = { mod: "kaydir", x: a.clientX, y: a.clientY, sl: el.scrollLeft, st: el.scrollTop, hareket: true, vx: 0, vy: 0, zm: performance.now(), px: a.clientX, py: a.clientY };
         bildir();
       }
     };
     const yenidenBoyut = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      onizlemeBitir();
       const z = sinirla(k.z);
       k.hedef = z;
       uygula(z, ankaral(el.clientWidth / 2, el.clientHeight / 2));
       bildir();
     };
 
+    // Kaydırma sürerken canlı efektler bekler: tarayıcı yalnızca haritayı kaydırır, kaydırma akıcı olur
+    const kaydirildi = () => canliEfektleriBeklet();
+    el.addEventListener("scroll", kaydirildi, { passive: true });
     el.addEventListener("wheel", tekerlek, { passive: false });
     el.addEventListener("touchstart", dokunBasla, { passive: true });
     // Hareket/bitiş belgeden dinlenir: parmak altındaki öğe yeniden çizilip DOM'dan kalksa bile jest sürer
@@ -411,6 +487,7 @@ export default function KoyHaritasi({ baslangic }) {
     // Katman/oyun yenilenince önceki zoom korunur
     if (k.z !== 1) uygula(k.z, ankaral(el.clientWidth / 2, el.clientHeight / 2));
     return () => {
+      el.removeEventListener("scroll", kaydirildi);
       el.removeEventListener("wheel", tekerlek);
       el.removeEventListener("touchstart", dokunBasla);
       document.removeEventListener("touchmove", dokunHareket);
@@ -420,6 +497,10 @@ export default function KoyHaritasi({ baslangic }) {
       cancelAnimationFrame(raf);
       cancelAnimationFrame(atalet);
       clearTimeout(bildirZaman);
+      for (const o of onizlemeOgeleri) {
+        o.style.transform = "";
+        o.style.transformOrigin = "";
+      }
     };
   }, [oyun.hazir]);
 
@@ -609,10 +690,21 @@ export default function KoyHaritasi({ baslangic }) {
         >
           <div className="pointer-events-none absolute inset-0 opacity-60 bg-[radial-gradient(ellipse_at_top,_rgba(214,211,209,0.18),_transparent_55%),radial-gradient(ellipse_at_bottom,_rgba(214,211,209,0.22),_transparent_55%)]" />
 
+          {/* Çerçeve ve büyük gölge haritanın ARKASINDA ayrı bir öğede: haritanın içi her değiştiğinde
+              tarayıcı bu pahalı gölgeyi yeniden çizmek zorunda kalmasın (harita ile aynı ortada, aynı boyda) */}
+          <div
+            data-harita-cerceve="true"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[2.75rem] shadow-[0_0_90px_rgba(0,0,0,0.85)] ring-2 ring-amber-500/50 outline outline-4 outline-offset-4 outline-stone-950"
+            style={{ width: `max(100vw, calc(100dvh * ${HARITA_ORAN}))`, aspectRatio: "1710 / 920", willChange: "transform" }}
+          />
+
           <div
             data-harita-tuval="true"
-            className="relative overflow-hidden rounded-[2.75rem] shadow-[0_0_90px_rgba(0,0,0,0.85)] ring-2 ring-amber-500/50 outline outline-4 outline-offset-4 outline-stone-950"
-            style={{ width: `max(100vw, calc(100dvh * ${HARITA_ORAN}))`, aspectRatio: "1710 / 920" }}
+            className="relative overflow-hidden rounded-[2.75rem]"
+            // Harita kendi ekran kartı katmanında: içindeki canlılar değişince sayfanın geri kalanı
+            // yeniden çizilmez, yakınlaştırma önizlemesi de bedava olur
+            style={{ width: `max(100vw, calc(100dvh * ${HARITA_ORAN}))`, aspectRatio: "1710 / 920", willChange: "transform" }}
             onClick={haritaTikla}
           >
             {/* Orijinal Tam Çözünürlüklü Harita Zemini */}
@@ -1228,33 +1320,64 @@ const TARLA_BITKILERI = (() => {
   return liste.sort((a, b) => a.y - b.y);
 })();
 
+// Bitkilerin kapladığı alan (görsel pikseli, başak boyu payıyla). SVG yalnızca bu kutu kadar çizilir:
+// tüm haritayı kaplayan bir SVG'yi her karede yeniden boyamak haritayı kasıyordu.
+const TARLA_KUTU = (() => {
+  const xs = TARLA_BITKILERI.map((p) => p.x);
+  const ys = TARLA_BITKILERI.map((p) => p.y);
+  const x = Math.floor(Math.min(...xs) - 10);
+  const y = Math.floor(Math.min(...ys) - 26);
+  const w = Math.ceil(Math.max(...xs) + 10) - x;
+  const h = Math.ceil(Math.max(...ys) + 4) - y;
+  // Harita resmi (1376x768) 1710x920 kutuya "cover" ile oturur: dikeyde ortadan hafif kırpılır
+  const dikey = (1376 / 768) / (1710 / 920);
+  const ustYuzde = ((y / 768 - 0.5) / dikey + 0.5) * 100;
+  return {
+    viewBox: `${x} ${y} ${w} ${h}`,
+    sol: `${((x / 1376) * 100).toFixed(3)}%`,
+    ust: `${ustYuzde.toFixed(3)}%`,
+    genislik: `${((w / 1376) * 100).toFixed(3)}%`,
+    yukseklik: `${((h / 768 / dikey) * 100).toFixed(3)}%`,
+    // Salınım ekseni: en alttaki başakların dibi
+    eksen: `50% ${(((Math.max(...ys) - y) / h) * 100).toFixed(2)}%`,
+  };
+})();
+
 function TarlaUrunleri({ evre }) {
   if (evre !== "yari" && evre !== "dolu") return null;
   const dolu = evre === "dolu";
+  // Salınım dıştaki kutuda (CSS transform): ekran kartı yürütür, işlemci her karede SVG'yi yeniden çizmez
   return (
-    <svg
-      viewBox="0 0 1376 768"
-      preserveAspectRatio="xMidYMid slice"
+    <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      style={{ zIndex: 7 }}
+      className={`pointer-events-none absolute ${dolu ? "tarla-basak" : ""}`}
+      style={{
+        left: TARLA_KUTU.sol,
+        top: TARLA_KUTU.ust,
+        width: TARLA_KUTU.genislik,
+        height: TARLA_KUTU.yukseklik,
+        transformOrigin: TARLA_KUTU.eksen,
+        zIndex: 7,
+      }}
     >
-      <g className={dolu ? "tarla-basak" : undefined}>
-        {TARLA_BITKILERI.map((p, i) =>
-          dolu ? (
-            <g key={i} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.b.toFixed(2)})`}>
-              <path d={`M0 0 Q${p.e} -6 ${p.e * 2} -11`} stroke="#6b4a12" strokeWidth="1.1" fill="none" />
-              <ellipse cx={p.e * 2} cy="-12.5" rx="1.9" ry="3.6" fill="#e7b93b" stroke="#6b4a12" strokeWidth="0.7" />
-              <path d={`M-0.3 -4 q-2.4 -1 -3.4 -3.2 M0.3 -5 q2.4 -1 3.2 -3.4`} stroke="#a77d1d" strokeWidth="0.8" fill="none" />
-            </g>
-          ) : (
-            <g key={i} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.b.toFixed(2)})`}>
-              <path d="M0 0 Q-1.6 -3 -3.6 -4.6 M0 0 Q1.4 -3.6 3.8 -5.4 M0 0 L0.2 -3.4" stroke="#2f5b1e" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-              <path d="M0 0 Q-1.6 -3 -3.6 -4.6 M0 0 Q1.4 -3.6 3.8 -5.4" stroke="#7cc04a" strokeWidth="0.8" fill="none" strokeLinecap="round" />
-            </g>
-          )
-        )}
-      </g>
-    </svg>
+      <svg viewBox={TARLA_KUTU.viewBox} preserveAspectRatio="none" className="block h-full w-full">
+        <g>
+          {TARLA_BITKILERI.map((p, i) =>
+            dolu ? (
+              <g key={i} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.b.toFixed(2)})`}>
+                <path d={`M0 0 Q${p.e} -6 ${p.e * 2} -11`} stroke="#6b4a12" strokeWidth="1.1" fill="none" />
+                <ellipse cx={p.e * 2} cy="-12.5" rx="1.9" ry="3.6" fill="#e7b93b" stroke="#6b4a12" strokeWidth="0.7" />
+                <path d={`M-0.3 -4 q-2.4 -1 -3.4 -3.2 M0.3 -5 q2.4 -1 3.2 -3.4`} stroke="#a77d1d" strokeWidth="0.8" fill="none" />
+              </g>
+            ) : (
+              <g key={i} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${p.b.toFixed(2)})`}>
+                <path d="M0 0 Q-1.6 -3 -3.6 -4.6 M0 0 Q1.4 -3.6 3.8 -5.4 M0 0 L0.2 -3.4" stroke="#2f5b1e" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                <path d="M0 0 Q-1.6 -3 -3.6 -4.6 M0 0 Q1.4 -3.6 3.8 -5.4" stroke="#7cc04a" strokeWidth="0.8" fill="none" strokeLinecap="round" />
+              </g>
+            )
+          )}
+        </g>
+      </svg>
+    </div>
   );
 }
