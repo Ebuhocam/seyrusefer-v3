@@ -128,7 +128,7 @@ export default function GirisFormu() {
         >
           <div className="relative w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
             <video
-              src="/tanitim/seyrusefer-tanitim.mp4"
+              src="/api/tanitim"
               poster="/assets/harita/koy.webp"
               controls
               autoPlay
