@@ -2,6 +2,7 @@ import "./globals.css";
 import Hazirlaniyor from "./Hazirlaniyor";
 import KurulumDavet from "./KurulumDavet";
 import HafifOlcer from "./HafifOlcer";
+import EskiSurumTemizle from "./EskiSurumTemizle";
 import { HAFIF_BASLANGIC_BETIGI } from "@/lib/hafifMod";
 import { onizlemeIzniVar } from "@/lib/sunucu/onizleme";
 
@@ -33,6 +34,7 @@ export default async function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: HAFIF_BASLANGIC_BETIGI }} />
       </head>
       <body className="min-h-full font-sans">
+        <EskiSurumTemizle />
         {izinli ? children : <Hazirlaniyor />}
         {izinli && <KurulumDavet />}
         {izinli && <HafifOlcer />}

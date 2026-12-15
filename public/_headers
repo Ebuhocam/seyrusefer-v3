@@ -1,0 +1,15 @@
+/sw.js
+  Cache-Control: no-store, no-cache, must-revalidate
+  Service-Worker-Allowed: /
+
+/service-worker.js
+  Cache-Control: no-store, no-cache, must-revalidate
+  Service-Worker-Allowed: /
+
+/OneSignalSDKWorker.js
+  Cache-Control: no-store, no-cache, must-revalidate
+  Service-Worker-Allowed: /
+
+/OneSignalSDKUpdaterWorker.js
+  Cache-Control: no-store, no-cache, must-revalidate
+  Service-Worker-Allowed: /

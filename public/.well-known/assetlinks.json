@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.seyrusefer.twa",
+      "sha256_cert_fingerprints": [
+        "D4:0B:5A:7C:89:F2:98:C0:BD:6D:05:64:40:68:BF:F4:7A:DA:8A:EF:36:5C:BA:1B:59:5E:68:C6:AC:7E:87:5D"
+      ]
+    }
+  }
+]
