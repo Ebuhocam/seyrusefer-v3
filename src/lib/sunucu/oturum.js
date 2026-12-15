@@ -61,7 +61,7 @@ export async function aktifKullanici() {
   const satir = await d
     .prepare(
       `SELECT k.id, k.kullanici_adi, k.ad, k.rol, k.eposta, k.eposta_dogrulandi, k.kosul_onay,
-              k.ka_id, k.okul, k.sinif, k.danisman_ka_id, k.danisman_ad
+              k.ka_id, k.okul, k.sinif, k.danisman_ka_id, k.danisman_ad, k.davet_kodu
          FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id
         WHERE o.token_hash = ? AND o.bitis > ?`
     )

@@ -140,6 +140,17 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
             <span className="hidden sm:inline kisa:hidden!">Öğrencilerim</span>
           </Link>
         )}
+
+        {["admin", "rehber", "danisman"].includes(kullanici?.rol) && (
+          <Link
+            href="/davet-kodlari"
+            title="Katılım kodu üret"
+            className="ust-levha flex items-center gap-1 rounded-2xl px-2.5 py-2 text-xs font-black text-emerald-200"
+          >
+            <span aria-hidden="true">🎟️</span>
+            <span className="hidden sm:inline kisa:hidden!">Kodlar</span>
+          </Link>
+        )}
       </div>
 
       {/* Mutluluk + kaynaklar */}

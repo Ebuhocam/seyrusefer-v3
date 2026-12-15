@@ -15,9 +15,9 @@ export default async function Home() {
   // Okul / sınıf / danışman bilgisi olmayan eski hesaplar önce bilgilerini tamamlar
   if (!kullanici.okul && kullanici.rol !== "admin") redirect("/bilgilerim");
 
-  // E-posta doğrulanmadan oyuna girilmez (Kur'an Ajandam ile kayıt olanlar hariç). E-postası hiç olmayan
+  // E-posta doğrulanmadan oyuna girilmez (Kur'an Ajandam ya da katılım koduyla kayıt olanlar hariç). E-postası hiç olmayan
   // ESKİ hesaplar "şimdilik geç" diyebilir (7 gün).
-  if (!kullanici.ka_id && !kullanici.eposta_dogrulandi) {
+  if (!kullanici.ka_id && !kullanici.davet_kodu && !kullanici.eposta_dogrulandi) {
     const gecti = kullanici.eposta ? false : (await cookies()).get("seyrusefer_eposta_gec")?.value === String(kullanici.id);
     if (!gecti) redirect("/dogrula");
   }

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { GIRDI_SINIFI } from "../KartKabugu";
 
 export default function GirisFormu() {
@@ -115,7 +116,13 @@ export default function GirisFormu() {
           >
             📖 Kur&apos;an Ajandam ile Köyünü Kur
           </a>
-          <p className="mt-2 text-[11px] text-amber-300/70">Kayıt yalnızca Kur&apos;an Ajandam hesabıyla yapılır.</p>
+          <Link
+            href="/kod-ile-kayit"
+            className="mt-2 block w-full rounded-2xl bg-stone-900/80 py-2.5 text-sm font-black text-amber-100 ring-1 ring-amber-500/30 transition hover:bg-stone-800"
+          >
+            🎟️ Kod ile Kayıt Ol
+          </Link>
+          <p className="mt-2 text-[11px] text-amber-300/70">Kur&apos;an Ajandam hesabın yoksa öğretmeninden katılım kodu iste.</p>
         </div>
       </div>
       </div>
