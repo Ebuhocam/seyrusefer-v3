@@ -9,6 +9,7 @@ export default function GirisFormu() {
   const [sifre, setSifre] = useState("");
   const [hata, setHata] = useState(null);
   const [yukleniyor, setYukleniyor] = useState(false);
+  const [film, setFilm] = useState(false);
 
   const gonder = async (e) => {
     e.preventDefault();
@@ -58,6 +59,13 @@ export default function GirisFormu() {
           <h1 className="giris-baslik text-5xl leading-none font-black sm:text-6xl">Seyrüsefer</h1>
           <div className="cetvel mx-auto my-3 w-3/4" />
           <p className="font-display text-base text-amber-100/85 italic">Köyünü kur, gündemini yaşa, birliğinle yüksel</p>
+          <button
+            type="button"
+            onClick={() => setFilm(true)}
+            className="mt-3 inline-flex items-center gap-2 rounded-full bg-stone-950/70 px-4 py-2 text-xs font-black text-amber-200 ring-1 ring-amber-500/40 transition hover:bg-stone-900 hover:text-amber-100"
+          >
+            <span aria-hidden="true">▶</span> Tanıtım filmini izle
+          </button>
         </div>
 
         <form onSubmit={gonder} className="space-y-3">
@@ -108,6 +116,36 @@ export default function GirisFormu() {
           <p className="mt-2 text-[11px] text-amber-300/70">Kayıt yalnızca Kur&apos;an Ajandam hesabıyla yapılır.</p>
         </div>
       </div>
+
+      {/* Tanıtım filmi: yalnızca istenince yüklenir (giriş ekranı telefonda hafif kalsın) */}
+      {film && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Seyrüsefer tanıtım filmi"
+          onClick={() => setFilm(false)}
+          className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-3"
+        >
+          <div className="relative w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
+            <video
+              src="/tanitim/seyrusefer-tanitim.mp4"
+              poster="/assets/harita/koy.webp"
+              controls
+              autoPlay
+              playsInline
+              className="aspect-video w-full rounded-2xl bg-black shadow-2xl ring-1 ring-amber-500/40"
+            />
+            <button
+              type="button"
+              onClick={() => setFilm(false)}
+              className="absolute -top-3 -right-3 grid h-9 w-9 place-items-center rounded-full bg-stone-900 text-lg font-black text-amber-100 ring-1 ring-amber-500/50 hover:bg-stone-800"
+              aria-label="Kapat"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
