@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { grafikProfili } from "./grafikProfili";
 import { NOKTA_DOLUM_SAAT, ORMAN_KESIF_BOLGELERI, TARLA_TAZE_KALMA_SAAT } from "@/lib/oyun/sabitler";
-import { hikmetSec } from "@/lib/oyun/hikmetler";
+import { gununHikmeti, hikmetBugunGosterildiMi, hikmetGosterildiIsaretle } from "@/lib/oyun/hikmetler";
+import { trGunNo } from "@/lib/oyun/kurallar";
 import HikmetKarti, { OdulSuzulmesi } from "./HikmetKarti";
 
 // =============================================================
@@ -1877,11 +1878,12 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
   // Ağaç devrilince ya da "Hepsini Topla" sonrası: ödül süzülür, ayet/hadis kartı açılır
   const [kart, setKart] = useState(null);
   const [suzulme, setSuzulme] = useState(null);
+  const gun = trGunNo(oyun.simdi);
   const sonucuGoster = (sonuc) => {
     if (!sonuc) return;
     const odul = { kereste: sonuc.miktar ?? 0, puan: sonuc.puan ?? 0 };
     if (odul.kereste > 0 || odul.puan > 0) setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
-    setKart({ baslik: sonuc.mesaj, hikmet: hikmetSec("orman"), odul });
+    gunlukKartAc(gun, setKart, sonuc.mesaj, odul);
   };
 
   const hepsiniTopla = async () => {
@@ -1941,9 +1943,12 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
 
         {/* Üst şerit: kalan sefer ve Hepsini Topla */}
         <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
-          <span className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-emerald-300 sm:text-xs">
-            🧭 Kalan Sefer: {sefer.kalanSefer} / {sefer.maksSefer} ({sefer.isci} İşçi × 2)
-          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-emerald-300 sm:text-xs">
+              🧭 Kalan Sefer: {sefer.kalanSefer} / {sefer.maksSefer} ({sefer.isci} İşçi × 2)
+            </span>
+            <GununHikmetiDugmesi gun={gun} setKart={setKart} />
+          </div>
           <button
             type="button"
             disabled={!toplanabilir || oyun.bekliyor || aramaYapiliyorId != null}
@@ -2171,16 +2176,17 @@ const SULAMA_TOPLAM = 1.3; // 0..1 ibrik gezisi, 1..1.3 son fidelerin büyüme p
 
 /**
  * Tek parselin yakın çekim 3D sahnesi. İki modu var:
- * - mod "ekim":  boş/çürük toprak → ibrikle tohumları sula → filizler çıkar → onEkimTamam
+ * - mod "ekim":  boş/çürük toprak → tek dokunuş: tohumlar karıklara düşer, ardından ibrik kendiliğinden sular
+ *                 → filizler çıkar → onEkimTamam (hasattan hemen sonra açıldıysa hasatOdulu gösterilir)
  * - mod "hasat": olgun mahsul → tek tek dokun ya da hepsini sepete topla → onHasatTamam
  */
-function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, onGeriDon }) {
+function TarlaYakinCekimFPS({ parsel, mod = "hasat", hasatOdulu = null, onHasatTamam, onEkimTamam, onGeriDon }) {
   const ekimModu = mod === "ekim";
   const kapsayiciRef = useRef(null);
   const sahneApiRef = useRef(null);
   const onHasatTamamRef = useRef(onHasatTamam);
   const onEkimTamamRef = useRef(onEkimTamam);
-  // Ekim: "kuru" -> "sulaniyor" -> "tamam" · Hasat: "olgun" -> "tamam"
+  // Ekim: "kuru" -> "ekiliyor" -> "sulaniyor" -> "tamam" · Hasat: "olgun" -> "tamam"
   const [evre, setEvre] = useState(ekimModu ? "kuru" : "olgun");
   const [toplananAdet, setToplananAdet] = useState(0);
   const evreRef = useRef(ekimModu ? "kuru" : "olgun");
@@ -2197,8 +2203,8 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
 
   const sulamayiBaslat = useCallback(() => {
     if (evreRef.current !== "kuru") return;
-    evreYaz("sulaniyor");
-    sahneApiRef.current?.sulamaBaslat();
+    evreYaz("ekiliyor");
+    sahneApiRef.current?.ekimBaslat();
   }, [evreYaz]);
 
   const hepsiniElleTopla = useCallback(() => {
@@ -2332,6 +2338,22 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
       return { ...b, toplandi: false, ucuyor: false, ucusP: 0, basPos: new THREE.Vector3(), faz: idx * 1.3, buyume: 0 };
     });
 
+    // Tohumlar: ekimde önce karıklara düşer, sulanınca yerlerinden filiz çıkar
+    const tohumGeo = new THREE.SphereGeometry(0.05, 8, 6);
+    const tohumMat = new THREE.MeshStandardMaterial({ color: 0x7a4f26, roughness: 0.8 });
+    const tohumlar = bitkiKonumlari.map(([bx, bz]) => {
+      const m = new THREE.Mesh(tohumGeo, tohumMat);
+      m.scale.set(1, 0.7, 1);
+      m.position.set(bx, 1.4, bz);
+      m.visible = false;
+      m.castShadow = true;
+      scene.add(m);
+      return { mesh: m, indi: false };
+    });
+    const TOHUM_ARALIK = 0.2;
+    const TOHUM_DUSUS = 0.38;
+    const EKIM_SURE = (tohumlar.length - 1) * TOHUM_ARALIK + TOHUM_DUSUS + 0.35;
+
     // Hasat sepeti (hasır, sap kemerli)
     const sepetGrup = new THREE.Group();
     const sepetMat = new THREE.MeshStandardMaterial({ map: ahsapDoku, color: 0xd9a86a, roughness: 0.85, side: THREE.DoubleSide });
@@ -2391,14 +2413,15 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
       parcacik.kivilcim(b.basPos.x, b.basPos.y, b.basPos.z, 5, 0.6);
     };
 
-    const sulamaBaslat = () => {
+    // Tek dokunuş: önce tohumlar ekilir, bitince ibrik kendiliğinden sular
+    const ekimBaslat = () => {
       if (anim.mod !== "bekle") return;
-      anim.mod = "sula";
+      anim.mod = "ekiliyor";
       anim.ilerleme = 0;
     };
 
     sahneApiRef.current = {
-      sulamaBaslat,
+      ekimBaslat,
       siraylaElleTopla: () => {
         anim.kuyruk = bitkiler.map((b, idx) => (!b.toplandi && !b.ucuyor ? idx : -1)).filter((idx) => idx >= 0);
         anim.kuyrukZaman = 0;
@@ -2416,9 +2439,9 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
 
       if (anim.mod === "bekle") {
         if (raycaster.intersectObjects([karikYatak, ibrikKok], true).length > 0) {
-          evreRef.current = "sulaniyor";
-          setEvre("sulaniyor");
-          sulamaBaslat();
+          evreRef.current = "ekiliyor";
+          setEvre("ekiliyor");
+          ekimBaslat();
         }
       } else if (anim.mod === "olgun") {
         const hedefler = bitkiler.filter((b) => !b.toplandi && !b.ucuyor).map((b) => b.proxy);
@@ -2458,6 +2481,27 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
       if (anim.mod === "bekle") {
         ibrikKok.position.y = dinlenmePos.y + Math.sin(t * 2.6) * 0.025;
         ibrikKok.rotation.z = Math.sin(t * 1.7) * 0.025;
+      } else if (anim.mod === "ekiliyor") {
+        // Tohumlar sırayla karıklara düşer, düşünce toprak tozu kalkar
+        anim.ilerleme += dt;
+        tohumlar.forEach((th, i) => {
+          const u = clamp((anim.ilerleme - i * TOHUM_ARALIK) / TOHUM_DUSUS, 0, 1);
+          if (u <= 0) return;
+          th.mesh.visible = true;
+          th.mesh.position.y = lerp(1.4, 0.24, easeInCubic(u));
+          th.mesh.rotation.x += dt * 8;
+          if (u >= 1 && !th.indi) {
+            th.indi = true;
+            th.mesh.rotation.x = 0;
+            parcacik.toz(th.mesh.position.x, 0.24, th.mesh.position.z, 2, 0.35, 0xb98a5c);
+          }
+        });
+        if (anim.ilerleme >= EKIM_SURE) {
+          anim.mod = "sula";
+          anim.ilerleme = 0;
+          evreRef.current = "sulaniyor";
+          setEvre("sulaniyor");
+        }
       } else if (anim.mod === "sula") {
         anim.ilerleme = Math.min(SULAMA_TOPLAM, anim.ilerleme + dt * 0.46);
         const p = anim.ilerleme;
@@ -2536,12 +2580,13 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
       for (let i = 0; i < bitkiler.length; i++) {
         const b = bitkiler[i];
         let g;
-        if (anim.mod === "bekle") g = 0;
+        if (anim.mod === "bekle" || anim.mod === "ekiliyor") g = 0;
         else if (anim.mod === "olgun" || anim.mod === "ekildi") g = 1;
         else g = clamp((anim.ilerleme - FIDE_ISLANMA[i]) / 0.3, 0, 1);
         b.buyume = g;
         const gg = g >= 1 ? 1 : easeOutBack(g);
         if (ekimModu) {
+          if (g > 0.15 && tohumlar[i]) tohumlar[i].mesh.visible = false;
           b.fideGrup.scale.setScalar(0.02 + 0.5 * gg);
           b.meyveGrup.scale.setScalar(0.01);
         } else {
@@ -2639,13 +2684,15 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
       sahneApiRef.current = null;
       olcer.birak();
       // Sepete uçan meyveler sahnede kalır (traverse ile temizlenir); sahneden çıkmış olanlar yok
-      sahneTemizle(scene, renderer, dokular, [damlaGeo, yanTahtaGeo, direkGeo, rayGeo, tutamGeo, { dispose: parcacik.birak }]);
+      sahneTemizle(scene, renderer, dokular, [damlaGeo, tohumGeo, yanTahtaGeo, direkGeo, rayGeo, tutamGeo, { dispose: parcacik.birak }]);
     };
   }, [parsel.id, parsel.tur, ekimModu]);
 
   const yonerge = ekimModu
     ? evre === "kuru"
-      ? `${parsel.evre === "curuk" ? "Çürüyen mahsul temizlendi. " : ""}Toprağa ya da bakır ibriğe dokun: tohumları ek ve sula!`
+      ? `${hasatOdulu ? `Hasat tamam (+${hasatOdulu.erzak} 🌾)! ` : parsel.evre === "curuk" ? "Çürüyen mahsul temizlendi. " : ""}Şimdi tohum ek: düğmeye ya da toprağa dokun, tohumları ekip kendiliğinden sularız!`
+      : evre === "ekiliyor"
+      ? "🌰 Tohumlar karıklara ekiliyor…"
       : evre === "sulaniyor"
       ? "💧 İbrik tohumları suluyor, filizler topraktan başını çıkarıyor…"
       : `🌱 Tohumlar ekildi! ${NOKTA_DOLUM_SAAT} saat sonra +${parsel.ekimMiktari} 🌾 olacak.`
@@ -2657,6 +2704,7 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
     <div className={SAHNE_KOK}>
       <div className={SAHNE_KUTU}>
         <div ref={kapsayiciRef} className="absolute inset-0 cursor-pointer" />
+        {hasatOdulu && <OdulSuzulmesi odul={hasatOdulu} />}
 
         {/* Üst şerit: geri dönüş ve yönerge sahnenin üstünde */}
         <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start gap-2 sm:inset-x-3 sm:top-3">
@@ -2683,7 +2731,7 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
               onClick={sulamayiBaslat}
               className="varak-dugme varak-isilti pointer-events-auto rounded-2xl px-6 py-3 text-sm shadow-2xl"
             >
-              💧 Tohumları Ek ve Sula
+              🌰 Tohumları Ek
             </button>
           )}
           {evre === "olgun" && (
@@ -2698,6 +2746,25 @@ function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, 
         </div>
       </div>
     </div>
+  );
+}
+
+/** Günün hikmeti kartı: günde bir kez kendiliğinden açılır, sonra "📖 Günün Hikmeti" düğmesiyle */
+function gunlukKartAc(gun, setKart, baslik, odul) {
+  if (hikmetBugunGosterildiMi(gun)) return;
+  hikmetGosterildiIsaretle(gun);
+  setKart({ baslik, hikmet: gununHikmeti(gun), odul });
+}
+
+function GununHikmetiDugmesi({ gun, setKart }) {
+  return (
+    <button
+      type="button"
+      onClick={() => setKart({ baslik: "📖 Günün Hikmeti", hikmet: gununHikmeti(gun), odul: null })}
+      className="ust-levha pointer-events-auto rounded-xl px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:brightness-125 sm:text-xs"
+    >
+      📖 Günün Hikmeti
+    </button>
   );
 }
 
@@ -2807,25 +2874,32 @@ export function TarlaFPS3DSahnesi({ oyun }) {
   const [kart, setKart] = useState(null); // Hikmet Kartı: { baslik, hikmet, odul }
   const [suzulme, setSuzulme] = useState(null); // { odul, no }
 
-  // Ekim ya da hasattan sonra: ödül süzülür, ardından ayet/hadis kartı açılır
-  const sonucuGoster = (sonuc) => {
+  // Ekim ya da hasattan sonra: ödül süzülür; günün ayet/hadis kartı günde bir kez açılır
+  const gun = trGunNo(oyun.simdi);
+  const sonucuGoster = (sonuc, oncekiOdul = null) => {
     if (!sonuc) return;
     if (sonuc.tur === "hasat") {
       const odul = { erzak: sonuc.miktar, puan: sonuc.puan };
       setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
-      setKart({
-        baslik: `🌾 Hasat bereketli oldu! Şimdi boşalan ${sonuc.adet > 1 ? "parsellere" : "parsele"} yeniden tohum ek.`,
-        hikmet: hikmetSec("hasat"),
-        odul,
-      });
+      gunlukKartAc(
+        gun,
+        setKart,
+        `🌾 Hasat bereketli oldu! Şimdi boşalan ${sonuc.adet > 1 ? "parsellere" : "parsele"} yeniden tohum ek.`,
+        odul
+      );
     } else if (sonuc.tur === "ekim") {
-      const odul = { puan: sonuc.puan };
+      // Hasattan hemen sonra aynı parsele ekildiyse iki ödül birlikte gösterilir
+      const odul = {
+        erzak: oncekiOdul?.erzak ?? 0,
+        puan: (sonuc.puan ?? 0) + (oncekiOdul?.puan ?? 0),
+      };
       setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
-      setKart({
-        baslik: `${sonuc.temizlenen > 0 ? "🧹 Çürüyen mahsul temizlendi. " : ""}🌱 Tohumlar ekildi! ${NOKTA_DOLUM_SAAT} saat sonra +${sonuc.beklenen} 🌾 olacak. Olgunlaşınca ${TARLA_TAZE_KALMA_SAAT} saat içinde gelip topla, yoksa çürür!`,
-        hikmet: hikmetSec(sonuc.temizlenen > 0 ? "curuk" : "ekim"),
-        odul,
-      });
+      gunlukKartAc(
+        gun,
+        setKart,
+        `${sonuc.temizlenen > 0 ? "🧹 Çürüyen mahsul temizlendi. " : ""}🌱 Tohumlar ekildi! ${NOKTA_DOLUM_SAAT} saat sonra +${sonuc.beklenen} 🌾 olacak. Olgunlaşınca ${TARLA_TAZE_KALMA_SAAT} saat içinde gelip topla, yoksa çürür!`,
+        odul
+      );
     }
   };
 
@@ -2837,15 +2911,20 @@ export function TarlaFPS3DSahnesi({ oyun }) {
         parsel={aktifParsel}
         mod={yakin.mod}
         onGeriDon={() => setYakin(null)}
+        hasatOdulu={yakin.hasatOdulu ?? null}
         onEkimTamam={async () => {
           const sonuc = await oyun.tarlaEk(aktifParsel.id);
           setYakin(null);
-          sonucuGoster(sonuc);
+          sonucuGoster(sonuc, yakin.hasatOdulu);
         }}
         onHasatTamam={async () => {
           const sonuc = await oyun.sahaHasat("erzak", aktifParsel.id);
-          setYakin(null);
-          sonucuGoster(sonuc);
+          if (!sonuc) {
+            setYakin(null);
+            return;
+          }
+          // Tarladan çıkmadan aynı parselde hemen tohum ekmeye geçilir
+          setYakin({ id: aktifParsel.id, mod: "ekim", hasatOdulu: { erzak: sonuc.miktar, puan: sonuc.puan } });
         }}
       />
     );
@@ -2876,9 +2955,12 @@ export function TarlaFPS3DSahnesi({ oyun }) {
 
         {/* Üst şerit: tarla özeti ve toplu düğmeler */}
         <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
-          <div className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-amber-100 sm:text-xs">
-            🧺 {olgunlar.length} olgun · 🌱 {buyuyenler.length} büyüyor
-            {ekilecekler.length > 0 ? ` · 🌰 ${ekilecekler.length} ekilecek` : ""}
+          <div className="flex flex-wrap gap-1.5">
+            <div className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-amber-100 sm:text-xs">
+              🧺 {olgunlar.length} olgun · 🌱 {buyuyenler.length} büyüyor
+              {ekilecekler.length > 0 ? ` · 🌰 ${ekilecekler.length} ekilecek` : ""}
+            </div>
+            <GununHikmetiDugmesi gun={gun} setKart={setKart} />
           </div>
           <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
             {olgunlar.length > 0 && (

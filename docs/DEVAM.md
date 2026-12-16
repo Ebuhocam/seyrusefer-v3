@@ -99,6 +99,13 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - **Yerel test:** KA `npx wrangler dev --local --port 8787` (.dev.vars: SEYRUSEFER_ANAHTAR=yerel-test-anahtari, SEYRUSEFER_URL=http://localhost:3200); Seyrüsefer `KA_URL=http://localhost:8787 KA_ANAHTAR=yerel-test-anahtari npx next dev -p 3200`. Yerel KA test kullanıcıları: 101 / 102 / ogretmen1, şifre test1234.
 - **Okul bazlı açma:** Kur'an Ajandam > Yönetim > Seyrüsefer Modülü'nde işaretlenen okullar (AppSettings.seyrusefer_schools). Düğme, kayıt izni ve danışman listesi yalnızca bu okullarda; KA sistem yöneticisi her zaman görür. Canlıda başlangıçta hiçbir okul açık değil.
 
+## 16 Aralık 2026 (2) — Günün hikmeti, tek dokunuşla ekim, geçmiş puan
+
+- **Hikmetler** (`src/lib/oyun/hikmetler.js`): Tevbe 105 çıkarıldı. Rastgele seçim yok; `gununHikmeti(trGunNo(simdi))` her gün listedeki sıradakini verir, liste bitince başa döner. Kart günde **bir kez** kendiliğinden açılır (tarayıcıda `seyrusefer_hikmet_gunu` anahtarı); sonra tarla ve orman üst şeridindeki "📖 Günün Hikmeti" düğmesiyle açılır. Diğer işlerde yalnız ödül süzülmesi görünür.
+- **Hasattan sonra aynı parselde kalınır**: 3D hasat bitince sahne `mod: "ekim"` ile yeniden açılır, hasat ödülü orada süzülür; ekim bitince iki ödül birlikte gösterilir.
+- **Ekim sırası**: "🌰 Tohumları Ek" tek dokunuş → `anim.mod = "ekiliyor"` (tohumlar sırayla karıklara düşer) → kendiliğinden `"sula"` → filizler. Evreler: kuru → ekiliyor → sulaniyor → tamam.
+- **Geçmiş Gayret Puanı** (`src/lib/sunucu/gayretPuani.js`, `gecmisPuanEkle`): (level−1)×100 + bina yükseltmeleri (oyundaki gibi 20 × yeni seviye, başlangıç seviyeleri hariç) + bütün levellardaki görev ilerlemesi × 10. Hasat/ağaç/mektup geçmişi tutulmadığı için sayılmaz. Haftalık puana eklenmez. Bir kez yapılır: `kaynaklar.gayret_gecmis` satırı işarettir. Tetikleyiciler: `durumOku` (oyuncu girince, yalnız ona) ve `/api/siralama` (herkese).
+
 ## 16 Aralık 2026 — Gece yok, Gayret Puanı, kız/erkek ayrımı, yeni tarla, tek ekran üretim
 - **Gece kaldırıldı:** Köy hep öğle aydınlığında (`CanliKoySahnesi.js`: `GERCEK_SAAT = false`, `GUNDUZ_SAATI = 12.5`). Rehber metinlerinde gece geçmiyor.
 - **⭐ Gayret Puanı (mahsulden ayrı puan):** `GAYRET_PUANLARI` (sabitler.js): tohum ek 2, hasat 3, ağaç devir 4, kaya kır 3, görev 10 (dava/sınav/namaz/meydan dahil), mektup 3, komşu evi 5, göçmen 5, bina seviyesi başına 20, level atla 100, ders çalışma (huzur başına) 5. `puanEkle()` (eylemler.js) toplam + haftalık puanı yazar. Veritabanı geçişi YOK: `kaynaklar` tablosunda `gayret_puani` (envanter = toplam) ve `gayret_hafta` (envanter = haftalık, son_toplama = hafta no `trHaftaNo`, pazartesi başlar) satırları.

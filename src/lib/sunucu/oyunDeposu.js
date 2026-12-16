@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { gecmisPuanEkle } from "./gayretPuani";
 import { baslangicDurumu } from "@/lib/oyun/eylemler";
 import { KARAKTERLER, KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
 import { levelGorevTanimlari, oyunGunu } from "@/lib/oyun/gorevler";
@@ -41,6 +42,19 @@ export async function durumOku(kullaniciId) {
   if (binaHaritasi.kendi_evim == null) binaHaritasi.kendi_evim = 1;
 
   const tumKaynakSatirlari = Object.fromEntries(kaynaklar.results.map((k) => [k.kaynak, k]));
+  // Gayret Puanı gelmeden önce oynayanlara bir kerelik geçmiş puan (gayretPuani.js)
+  if (!tumKaynakSatirlari.gayret_gecmis) {
+    try {
+      await gecmisPuanEkle(d, kullaniciId);
+      const satir = await d
+        .prepare("SELECT kaynak, envanter, son_toplama FROM kaynaklar WHERE kullanici_id = ? AND kaynak = 'gayret_puani'")
+        .bind(kullaniciId)
+        .first();
+      if (satir) tumKaynakSatirlari.gayret_puani = satir;
+    } catch (e) {
+      console.error("Geçmiş gayret puanı eklenemedi", e);
+    }
+  }
   const GERCEK_KAYNAKLAR = ["erzak", "kereste", "tas", "insan"];
   const envanter = {};
   const sonToplama = {};

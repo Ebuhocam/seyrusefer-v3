@@ -2,6 +2,7 @@ import { db } from "@/lib/sunucu/db";
 import { durumGetir, oyunSaati } from "@/lib/sunucu/oyunDeposu";
 import { oturumZorunlu } from "@/lib/sunucu/api";
 import { cinsiyetOf, cinsiyetSql } from "@/lib/sunucu/cinsiyet";
+import { gecmisPuanEkle } from "@/lib/sunucu/gayretPuani";
 import { trHaftaNo } from "@/lib/oyun/kurallar";
 import { KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
 
@@ -32,6 +33,12 @@ export async function GET(request) {
   const hafta = trHaftaNo(oyunSaati(durum));
   const cinsiyet = cinsiyetOf(durum);
   const d = await db();
+  // Bir süredir girmeyenler de geçmiş puanlarıyla listede görünsün (her oyuncuya yalnız bir kez)
+  try {
+    await gecmisPuanEkle(d);
+  } catch (e) {
+    console.error("Geçmiş gayret puanları eklenemedi", e);
+  }
   const ben = await d.prepare("SELECT okul, sinif FROM kullanicilar WHERE id = ?").bind(kullanici.id).first();
   const okulVar = Boolean(ben?.okul);
   const sinifVar = okulVar && Boolean(ben?.sinif);

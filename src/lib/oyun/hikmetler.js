@@ -1,7 +1,7 @@
 // =============================================================
 // SEYRÜSEFER — ÇALIŞMA, EMEK VE BEREKET ÜZERİNE AYET VE HADİSLER
-// Tarlada tohum ekince, hasat edince, mahsul çürüyünce ve ormanda odun toplayınca
-// öğrenciye bir "Hikmet Kartı" olarak gösterilir. Mealler Diyanet mealine yakın, sade bir dille verilmiştir.
+// Her gün sıradaki bir tanesi "Günün Hikmeti" olur (tarlada ekim/hasattan, ormanda ağaç kesiminden
+// sonra günde bir kez kendiliğinden açılır). Liste bitince başa döner. Mealler Diyanet mealine yakın, sade bir dille verilmiştir.
 // Öğretmen metinleri buradan düzeltebilir ya da yenisini ekleyebilir.
 // =============================================================
 
@@ -161,13 +161,6 @@ export const HIKMETLER = [
   {
     baglam: "genel",
     tur: "ayet",
-    metin: "De ki: Çalışın! Allah da, Resûlü de, mü'minler de yaptıklarınızı görecektir.",
-    kaynak: "Tevbe Sûresi, 105",
-    not: "Emeğin hiçbir zaman boşa gitmez.",
-  },
-  {
-    baglam: "genel",
-    tur: "ayet",
     metin: "Bir işi bitirince başka bir işe koyul ve yalnızca Rabbine yönel.",
     kaynak: "İnşirâh Sûresi, 7-8",
     not: "Mü'minin boş durması yoktur: bir iş biter, hayırlı bir başkası başlar.",
@@ -196,16 +189,28 @@ export const HIKMETLER = [
 ];
 
 /**
- * Bağlama uygun bir hikmet seçer. Aynı oturumda art arda aynısı gelmesin diye sıradaki seçilir.
- * "genel" hikmetler her bağlamın havuzuna katılır.
+ * Günün hikmeti: her gün (Türkiye saatine göre) listedeki sıradaki ayet/hadis çıkar,
+ * gün boyu aynısı kalır; liste bitince başa döner. gunNo: kurallar.js trGunNo(simdi).
  */
-const sonSecilen = {};
-export function hikmetSec(baglam = "genel") {
-  const havuz = HIKMETLER.filter((h) => h.baglam === baglam || h.baglam === "genel");
-  if (!havuz.length) return HIKMETLER[0];
-  const onceki = sonSecilen[baglam];
-  let i = Math.floor(Math.random() * havuz.length);
-  if (havuz.length > 1 && havuz[i] === onceki) i = (i + 1) % havuz.length;
-  sonSecilen[baglam] = havuz[i];
-  return havuz[i];
+export function gununHikmeti(gunNo) {
+  const n = HIKMETLER.length;
+  const i = ((Math.floor(Number(gunNo) || 0) % n) + n) % n;
+  return HIKMETLER[i];
+}
+
+// Kart günde bir kez kendiliğinden açılır; sonrası "📖 Günün Hikmeti" düğmesiyle açılır.
+const GOSTERIM_ANAHTARI = "seyrusefer_hikmet_gunu";
+export function hikmetBugunGosterildiMi(gunNo) {
+  try {
+    return window.localStorage.getItem(GOSTERIM_ANAHTARI) === String(gunNo);
+  } catch {
+    return false;
+  }
+}
+export function hikmetGosterildiIsaretle(gunNo) {
+  try {
+    window.localStorage.setItem(GOSTERIM_ANAHTARI, String(gunNo));
+  } catch {
+    // gizli sekme vb.: her seferinde gösterilir, sorun değil
+  }
 }
