@@ -18,6 +18,9 @@ import {
   KOMSU_ODA_MAKS,
   KOMSU_ODA_BEDEL,
   KOMSU_MAMUR_HUZUR,
+  GAYRET_PUANLARI,
+  NOKTA_DOLUM_SAAT,
+  TARLA_TAZE_KALMA_SAAT,
 } from "./sabitler";
 import {
   biriken,
@@ -30,6 +33,8 @@ import {
   trGunNo,
   madenOyunModu,
   mektupBugunAlindi,
+  tarlaParselleriDurumu,
+  trHaftaNo,
 } from "./kurallar";
 import {
   NAMAZ_VAKITLERI,
@@ -83,8 +88,31 @@ export function baslangicDurumu(simdi, cinsiyet = "erkek", karakter = null) {
     gorevIlerlemesi: {},
     bugunNamaz: { ...BOS_NAMAZ },
     zamanKaydirma: 0,
+    puan: 0,
+    puanHafta: { hafta: 0, puan: 0 },
   };
   return uretimiBaslat(d, simdi);
+}
+
+/**
+ * ⭐ Gayret Puanı ekler: toplam puan ve bu haftanın puanı birlikte artar.
+ * Hafta değiştiyse haftalık puan sıfırdan başlar (hafta pazartesi başlar, TSİ).
+ */
+export function puanEkle(d, miktar, simdi) {
+  const m = Math.max(0, Math.round(Number(miktar) || 0));
+  if (!m) return d;
+  const hafta = trHaftaNo(simdi);
+  const buHafta = Number(d.puanHafta?.hafta ?? 0) === hafta ? Number(d.puanHafta?.puan ?? 0) : 0;
+  return { ...d, puan: (Number(d.puan) || 0) + m, puanHafta: { hafta, puan: buHafta + m } };
+}
+
+/** "95 dk" → "1 sa 35 dk" */
+function sureMetni(dk) {
+  const d = Math.max(1, Math.round(Number(dk) || 0));
+  if (d < 60) return `${d} dk`;
+  const s = Math.floor(d / 60);
+  const k = d % 60;
+  return k ? `${s} sa ${k} dk` : `${s} saat`;
 }
 
 /** Level'a göre açılmış ama henüz başlamamış üretim alanlarını başlatır */
@@ -119,7 +147,7 @@ export function topla(d, kaynak, simdi) {
     return {
       hata:
         kaynak === "erzak"
-          ? "Tarladaki mahsulleri toplamak için parsellere tıklayıp su ibriğiyle sula ve elle hasat et!"
+          ? "Tarlada parsellere tohum ek; yetişince gelip elinle hasat et!"
           : "Taş ocağındaki kayalara tıklayıp kazmayla parçalayarak taşları çıkar!",
     };
   }
@@ -201,11 +229,138 @@ export function isciAta(d, kaynak, degisim, simdi) {
   };
 }
 
+// =============================================================
+// TARLA: tohum ek → 20 saatte yetişir → 36 saat taze kalır → toplanmazsa çürür
+// =============================================================
+function tarlaKapisi(d) {
+  if (!kaynakAcikMi("erzak", d.level)) return "Tarla henüz açılmadı";
+  if ((d.isciler?.erzak ?? 1) <= 0) return "Tarlada görevli çiftçi yok! Önce +1 kalıcı işçi görevlendir.";
+  return null;
+}
+
+/** Olgun parselleri hasat eder; parseller boşalır ve yeniden tohum ister */
+function tarlaHasatUygula(d, parseller, simdi) {
+  const saha = d.sahaDurumu ?? { tarla: {}, maden: {} };
+  const tarla = { ...(saha.tarla ?? {}) };
+  const tarlaIsci = { ...(saha.tarlaIsci ?? {}) };
+  let miktar = 0;
+  for (const p of parseller) {
+    tarla[p.id] = -1;
+    tarlaIsci[p.id] = 0;
+    miktar += p.miktar;
+  }
+  const puan = parseller.length * GAYRET_PUANLARI.hasat;
+  const tek = parseller.length === 1 ? parseller[0] : null;
+  const durum = puanEkle(
+    {
+      ...d,
+      envanter: { ...d.envanter, erzak: (d.envanter.erzak ?? 0) + miktar },
+      sahaDurumu: { ...saha, tarla, tarlaIsci },
+      sonToplama: { ...d.sonToplama, erzak: simdi },
+      sonEtkilesim: { ...(d.sonEtkilesim ?? {}), erzak: simdi },
+    },
+    puan,
+    simdi
+  );
+  return {
+    durum,
+    miktar,
+    sonuc: {
+      kaynak: "erzak",
+      tur: "hasat",
+      noktaIdler: parseller.map((p) => p.id),
+      adet: parseller.length,
+      miktar,
+      puan,
+      mesaj: tek
+        ? `🌾 ${tek.ad} hasat edildi! +${miktar} Mahsul (${tek.mahsulAd}) ambara girdi. Boşalan parsele yeniden tohum ek!`
+        : `🌾 ${parseller.length} parsel hasat edildi! +${miktar} Mahsul ambara girdi. Boşalan parsellere yeniden tohum ek!`,
+    },
+  };
+}
+
+/** Boş ya da çürümüş parsellere tohum eker (çürük mahsul önce temizlenir) */
+function tarlaEkUygula(d, parseller, simdi) {
+  const isci = Math.max(1, Number(d.isciler?.erzak ?? 1));
+  const saha = d.sahaDurumu ?? { tarla: {}, maden: {} };
+  const tarla = { ...(saha.tarla ?? {}) };
+  const tarlaIsci = { ...(saha.tarlaIsci ?? {}) };
+  for (const p of parseller) {
+    tarla[p.id] = simdi;
+    tarlaIsci[p.id] = isci;
+  }
+  const temizlenen = parseller.filter((p) => p.evre === "curuk").length;
+  const puan = parseller.length * GAYRET_PUANLARI.tohumEk;
+  const beklenen = parseller.reduce((t, p) => t + p.ekimMiktari, 0);
+  const tek = parseller.length === 1 ? parseller[0] : null;
+  const durum = puanEkle(
+    {
+      ...d,
+      sahaDurumu: { ...saha, tarla, tarlaIsci },
+      sonEtkilesim: { ...(d.sonEtkilesim ?? {}), erzak: simdi },
+    },
+    puan,
+    simdi
+  );
+  const temizlikNotu = temizlenen ? ` (${temizlenen} parseldeki çürük mahsul temizlendi.)` : "";
+  return {
+    durum,
+    sonuc: {
+      kaynak: "erzak",
+      tur: "ekim",
+      noktaIdler: parseller.map((p) => p.id),
+      adet: parseller.length,
+      temizlenen,
+      beklenen,
+      puan,
+      mesaj: `🌱 ${tek ? `${tek.ad}: tohumlar` : `${parseller.length} parsele tohumlar`} ekildi ve sulandı!${temizlikNotu} ${NOKTA_DOLUM_SAAT} saat sonra +${beklenen} Mahsul hasada hazır olacak; olgunlaştıktan sonra ${TARLA_TAZE_KALMA_SAAT} saat içinde topla, yoksa çürür!`,
+    },
+  };
+}
+
+export function tarlaEk(d, noktaId, simdi) {
+  const kapali = tarlaKapisi(d);
+  if (kapali) return { hata: kapali };
+  const p = tarlaParselleriDurumu(d, simdi).find((x) => x.id === Number(noktaId));
+  if (!p) return { hata: "Geçersiz parsel seçimi" };
+  if (p.evre === "olgun") return { hata: `${p.ad} toplanmayı bekliyor! Önce hasadı topla, sonra yeniden ek.` };
+  if (p.evre === "buyuyor") return { hata: `${p.ad} zaten ekili; fideler büyüyor (~${sureMetni(p.kalanDakika)} kaldı).` };
+  return tarlaEkUygula(d, [p], simdi);
+}
+
+export function tarlaHepsiniEk(d, simdi) {
+  const kapali = tarlaKapisi(d);
+  if (kapali) return { hata: kapali };
+  const ekilecek = tarlaParselleriDurumu(d, simdi).filter((p) => p.evre === "bos" || p.evre === "curuk");
+  if (!ekilecek.length) return { hata: "Ekilecek boş parsel yok. Olgun mahsulü topla, boşalan parsele yeniden tohum ek!" };
+  return tarlaEkUygula(d, ekilecek, simdi);
+}
+
+function tarlaHasat(d, noktaId, simdi) {
+  const kapali = tarlaKapisi(d);
+  if (kapali) return { hata: kapali };
+  const p = tarlaParselleriDurumu(d, simdi).find((x) => x.id === Number(noktaId));
+  if (!p) return { hata: "Geçersiz parsel seçimi" };
+  if (p.evre === "bos") return { hata: `${p.ad} boş. Önce tohum ek; yetişince hasat edersin!` };
+  if (p.evre === "buyuyor") return { hata: `${p.ad} henüz yetişmedi (~${sureMetni(p.kalanDakika)} kaldı).` };
+  if (p.evre === "curuk") return { hata: `${p.ad} vaktinde toplanmadığı için çürüdü. Temizleyip yeniden tohum ek!` };
+  return tarlaHasatUygula(d, [p], simdi);
+}
+
+function tarlaHepsiniTopla(d, simdi) {
+  const kapali = tarlaKapisi(d);
+  if (kapali) return { hata: kapali };
+  const olgunlar = tarlaParselleriDurumu(d, simdi).filter((p) => p.evre === "olgun");
+  if (!olgunlar.length) return { hata: "Şu anda toplanacak olgun mahsul yok. Boş parsellere tohum ekmeyi unutma!" };
+  return tarlaHasatUygula(d, olgunlar, simdi);
+}
+
 /**
  * Tarla (3 ayrı sebze/meyve parseli) ve Taş Ocağı (6 ayrı 3D kaya) için BAĞIMSIZ nokta hasadı.
  * Sadece ilgili noktaId'yi sıfırlar; diğer parseller/kayalar kilitlenmez!
  */
 export function sahaHasat(d, kaynak, noktaId, simdi) {
+  if (kaynak === "erzak") return tarlaHasat(d, noktaId, simdi);
   if (!["erzak", "tas"].includes(kaynak)) return { hata: "Geçersiz üretim sahası" };
   if (!kaynakAcikMi(kaynak, d.level)) return { hata: "Bu saha henüz açılmadı" };
 
@@ -238,9 +393,10 @@ export function sahaHasat(d, kaynak, noktaId, simdi) {
     kaynak === "erzak"
       ? `🌾 ${secilen.ad} sulandı ve elle toplandı! +${miktar} Mahsul (${secilen.mahsulAd}) sepete eklendi!`
       : `⛏️ ${secilen.ad} kazmayla parçalandı! +${miktar} Taş envantere eklendi!`;
+  const puan = GAYRET_PUANLARI.kayaKir;
 
   return {
-    durum: {
+    durum: puanEkle({
       ...d,
       envanter: {
         ...d.envanter,
@@ -260,12 +416,13 @@ export function sahaHasat(d, kaynak, noktaId, simdi) {
         ...(d.sonEtkilesim ?? {}),
         [kaynak]: simdi,
       },
-    },
+    }, puan, simdi),
     miktar,
     sonuc: {
       kaynak,
       noktaId: secilen.id,
       miktar,
+      puan,
       mesaj,
     },
   };
@@ -275,6 +432,7 @@ export function sahaHasat(d, kaynak, noktaId, simdi) {
  * Tarla veya Taş Ocağı'ndaki TÜM hazır parsel/kayaları tek tıkla toplar ("Hepsini Topla").
  */
 export function sahaHepsiniTopla(d, kaynak, simdi) {
+  if (kaynak === "erzak") return tarlaHepsiniTopla(d, simdi);
   if (!["erzak", "tas"].includes(kaynak)) return { hata: "Geçersiz üretim sahası" };
   if (!kaynakAcikMi(kaynak, d.level)) return { hata: "Bu saha henüz açılmadı" };
 
@@ -308,9 +466,10 @@ export function sahaHepsiniTopla(d, kaynak, simdi) {
     kaynak === "erzak"
       ? `🌾 Hazır olan ${hazirlar.length} parselin tamamı sulanıp hasat edildi! +${toplamMiktar} Mahsul depoya eklendi!`
       : `⛏️ Hazır olan ${hazirlar.length} kayanın tamamı çıkarıldı! +${toplamMiktar} Taş depoya eklendi!`;
+  const puan = hazirlar.length * GAYRET_PUANLARI.kayaKir;
 
   return {
-    durum: {
+    durum: puanEkle({
       ...d,
       envanter: {
         ...d.envanter,
@@ -330,12 +489,13 @@ export function sahaHepsiniTopla(d, kaynak, simdi) {
         ...(d.sonEtkilesim ?? {}),
         [kaynak]: simdi,
       },
-    },
+    }, puan, simdi),
     miktar: toplamMiktar,
     sonuc: {
       kaynak,
       adet: hazirlar.length,
       miktar: toplamMiktar,
+      puan,
       mesaj,
     },
   };
@@ -414,9 +574,10 @@ export function ormanAgacKes(d, simdi) {
 
   const bolge = ORMAN_KESIF_BOLGELERI.find((b) => b.id === sefer.aktifBolge);
   const miktar = sefer.agacOdulu;
+  const puan = GAYRET_PUANLARI.agacKes;
 
   return {
-    durum: {
+    durum: puanEkle({
       ...d,
       envanter: {
         ...d.envanter,
@@ -437,13 +598,83 @@ export function ormanAgacKes(d, simdi) {
         ...(d.sonEtkilesim ?? {}),
         kereste: simdi,
       },
-    },
+    }, puan, simdi),
     miktar,
     sonuc: {
       kaynak: "kereste",
       miktar,
+      puan,
       bolgeId: sefer.aktifBolge,
       mesaj: `🌲 ${bolge?.ad ?? "Orman"} bölgesindeki kurumuş ağacı devirdin! +${miktar} Odun kazandın!`,
+    },
+  };
+}
+
+/**
+ * Orman "Hepsini Topla": oduncular bugünkü bütün keşif seferlerini tek seferde yapar.
+ * Aranmamış bölgeler rastgele seçilir; kurumuş ağaç çıkanlar devrilir, yaş ağaçlara dokunulmaz.
+ * Şans kuralı tek tek aramayla aynıdır (yaş ağaçtan sonra kurumuş ağaç ihtimali artar).
+ */
+export function ormanHepsiniTopla(d, simdi) {
+  if (!kaynakAcikMi("kereste", d.level)) return { hata: "Orman henüz açılmadı" };
+  let sefer = ormanSeferBilgisi(d, simdi);
+  if (sefer.isci <= 0) return { hata: "Ormanda görevli oduncu yok! Önce +1 kalıcı işçi görevlendir." };
+  if (sefer.kalanSefer <= 0 && sefer.aktifBolge < 0) {
+    return { hata: "Bugünkü keşif seferlerinin hepsini kullandın. Orman yarın seni yeniden bekliyor!" };
+  }
+
+  let durum = d;
+  let odun = 0;
+  let agac = 0;
+  let yas = 0;
+  let puan = 0;
+  const bolgeler = [];
+  const kes = () => {
+    const bolgeId = ormanSeferBilgisi(durum, simdi).aktifBolge;
+    const r = ormanAgacKes(durum, simdi);
+    if (r.hata) return;
+    durum = r.durum;
+    odun += r.miktar;
+    puan += r.sonuc.puan ?? 0;
+    agac += 1;
+    bolgeler.push({ id: bolgeId, tur: "kurumus" });
+  };
+
+  // Önceden bulunmuş ama henüz devrilmemiş ağaç varsa önce o
+  if (sefer.aktifBolge >= 0) kes();
+  for (let i = 0; i < ORMAN_KESIF_BOLGELERI.length; i++) {
+    sefer = ormanSeferBilgisi(durum, simdi);
+    if (sefer.kalanSefer <= 0) break;
+    const adaylar = ORMAN_KESIF_BOLGELERI.filter((b) => (sefer.maske & (1 << b.id)) === 0);
+    if (!adaylar.length) break;
+    const b = adaylar[Math.floor(Math.random() * adaylar.length)];
+    const k = ormanKesifYap(durum, b.id, simdi);
+    if (k.hata) break;
+    durum = k.durum;
+    if (k.sonuc.agacTuru === "kurumus") kes();
+    else {
+      yas += 1;
+      bolgeler.push({ id: b.id, tur: "yas" });
+    }
+  }
+
+  const yasNotu = yas ? ` ${yas} bölgede yaş ağaç çıktı; onlara balta vurulmadı.` : "";
+  return {
+    durum,
+    miktar: odun,
+    sonuc: {
+      kaynak: "kereste",
+      tur: "ormanHepsi",
+      agac,
+      yas,
+      miktar: odun,
+      puan,
+      bolgeler,
+      mesaj: agac
+        ? `🪓 Oduncular ormanı taradı: ${agac} kurumuş ağaç devrildi, +${odun} Odun ambara girdi!${yasNotu}`
+        : yas === 1
+        ? "🌲 Oduncuların aradığı bölgede yaş ağaç çıktı; yaş ağaca balta vurulmaz. Yarın şansın açık olsun!"
+        : `🌲 Oduncuların aradığı ${yas} bölgenin hepsinde yaş ağaç çıktı; yaş ağaca balta vurulmaz. Yarın şansın açık olsun!`,
     },
   };
 }
@@ -470,19 +701,25 @@ export function tasAvi(d, oran, simdi) {
     maden[h.id] = simdi;
     madenIsci[h.id] = isci;
   }
+  const puan = hazirlar.length * GAYRET_PUANLARI.kayaKir;
   return {
-    durum: {
-      ...d,
-      envanter: { ...d.envanter, tas: (d.envanter.tas ?? 0) + miktar },
-      sahaDurumu: { ...mevcutSaha, maden, madenIsci },
-      madenMod: { gun: trGunNo(simdi), mod: "yakalama" },
-      sonToplama: { ...d.sonToplama, tas: simdi },
-      sonEtkilesim: { ...(d.sonEtkilesim ?? {}), tas: simdi },
-    },
+    durum: puanEkle(
+      {
+        ...d,
+        envanter: { ...d.envanter, tas: (d.envanter.tas ?? 0) + miktar },
+        sahaDurumu: { ...mevcutSaha, maden, madenIsci },
+        madenMod: { gun: trGunNo(simdi), mod: "yakalama" },
+        sonToplama: { ...d.sonToplama, tas: simdi },
+        sonEtkilesim: { ...(d.sonEtkilesim ?? {}), tas: simdi },
+      },
+      puan,
+      simdi
+    ),
     miktar,
     sonuc: {
       kaynak: "tas",
       miktar,
+      puan,
       mesaj: `🪝 Taş Avı bitti! Kancanla +${miktar} Taş yakaladın${o >= 1 ? ", maşallah usta avcı!" : "."}`,
     },
   };
@@ -491,7 +728,7 @@ export function tasAvi(d, oran, simdi) {
 /**
  * Komşu evinin bir odasını bir seviye güzelleştirir (odun, taş, mahsul harcar; köye Huzur getirir).
  */
-export function komsuEviGuzellestir(d, evId, oda) {
+export function komsuEviGuzellestir(d, evId, oda, simdi = Date.now()) {
   if (!KOMSU_EV_IDLERI.includes(evId)) return { hata: "Geçersiz ev" };
   if (!KOMSU_ODALARI[oda]) return { hata: "Geçersiz oda" };
   if ((d.binalar?.[evId] ?? 0) < 1) return { hata: "Bu ev henüz kurulmadı; önce evi inşa et." };
@@ -514,7 +751,11 @@ export function komsuEviGuzellestir(d, evId, oda) {
   const yeniMutluluk = Math.min(100, (d.mutluluk ?? 60) + huzur);
   const seviyeAdi = KOMSU_ODALARI[oda].seviyeler[hedef];
   return {
-    durum: { ...d, envanter, mutluluk: yeniMutluluk, komsuEvleri: { ...evler, [evId]: yeniEv } },
+    durum: puanEkle(
+      { ...d, envanter, mutluluk: yeniMutluluk, komsuEvleri: { ...evler, [evId]: yeniEv } },
+      GAYRET_PUANLARI.komsu,
+      simdi
+    ),
     sonuc: {
       evId,
       oda,
@@ -542,8 +783,14 @@ export function uretimEtkilesim(d, kaynak, simdi, noktaId = null) {
 /**
  * Öğrencinin oyun içi karakterini ve cinsiyetini günceller.
  */
-export function karakterSec(d, karakterId, cinsiyet) {
-  const secilen = KARAKTERLER[karakterId] ?? oyuncuKarakteriBul(karakterId, cinsiyet);
+export function karakterSec(d, karakterId) {
+  const secilen = KARAKTERLER[karakterId];
+  if (!secilen) return { hata: "Böyle bir karakter yok." };
+  // Kız ve erkek öğrenciler ayrı oynar: karakter yalnızca kendi cinsiyetindekiler arasından değişir
+  const mevcutCinsiyet = d.cinsiyet ?? oyuncuKarakteriBul(d.karakter).cinsiyet;
+  if (secilen.cinsiyet !== mevcutCinsiyet) {
+    return { hata: "Karakterini yalnızca kendi cinsiyetindeki karakterler arasından değiştirebilirsin." };
+  }
   return {
     durum: {
       ...d,
@@ -567,20 +814,24 @@ export function mektupTeslimAl(d, simdi = Date.now()) {
     return { hata: "Bugünün mektubunu zaten aldın. Haberci yarın yeni bir mektupla gelecek!" };
   }
   return {
-    durum: {
-      ...d,
-      mektupAlindi: d.level,
-      mektupGunu: simdi,
-      // Bu levelda daha önce okunan mektup sayısı: hangi mektubun geleceğini belirler
-      mektupNo: Number(d.gorevIlerlemesi?.aile?.ilerleme ?? 0),
-    },
+    durum: puanEkle(
+      {
+        ...d,
+        mektupAlindi: d.level,
+        mektupGunu: simdi,
+        // Bu levelda daha önce okunan mektup sayısı: hangi mektubun geleceğini belirler
+        mektupNo: Number(d.gorevIlerlemesi?.aile?.ilerleme ?? 0),
+      },
+      GAYRET_PUANLARI.mektup,
+      simdi
+    ),
     sonuc: {
       mesaj: "📬 Aile Mektubunu Haberci'den teslim aldın! Şimdi Kendi Evim'e gir ve ailenle bir araya gelip mektubu birlikte oku.",
     },
   };
 }
 
-export function yukselt(d, binaId, ayarlar = null) {
+export function yukselt(d, binaId, ayarlar = null, simdi = Date.now()) {
   if (!BINALAR[binaId]) return { hata: "Bilinmeyen bina" };
   const b = binaDurumu(binaId, gorevKontrol(d, ayarlar), ayarlar?.binalar);
   if (b.maks) return { hata: "Bina zaten en üst seviyede" };
@@ -599,7 +850,9 @@ export function yukselt(d, binaId, ayarlar = null) {
     if (SART_KAYNAKLARI.includes(k)) continue;
     envanter[k] = Math.max(0, (envanter[k] ?? 0) - (Number(m) || 0));
   }
-  return { durum: { ...d, envanter, binalar: { ...d.binalar, [binaId]: b.hedef } } };
+  return {
+    durum: puanEkle({ ...d, envanter, binalar: { ...d.binalar, [binaId]: b.hedef } }, GAYRET_PUANLARI.binaSeviye * b.hedef, simdi),
+  };
 }
 
 export function levelAtlanabilirMi(d, ayarlar = null) {
@@ -624,8 +877,9 @@ export function levelAtla(d, simdi, ayarlar = null) {
     gelenUstalar.push(k);
   }
   return {
-    durum: uretimiBaslat(
-      { ...d, level: yeniLevel, gorevlerTamam: false, gorevIlerlemesi: {}, isciler, envanter },
+    durum: puanEkle(
+      uretimiBaslat({ ...d, level: yeniLevel, gorevlerTamam: false, gorevIlerlemesi: {}, isciler, envanter }, simdi),
+      GAYRET_PUANLARI.levelAtla,
       simdi
     ),
     gelenUstalar,
@@ -673,11 +927,15 @@ export function gorevIlerlet(d, gorevKodu, simdi, ayarlar = null, beyan = false)
   // Görev tamamlamak köyün huzurunu +2 artırır
   const yeniMutluluk = Math.min(100, (d.mutluluk ?? 60) + 2);
   return {
-    durum: {
-      ...d,
-      mutluluk: yeniMutluluk,
-      gorevIlerlemesi: { ...d.gorevIlerlemesi, [tanim.kod]: yeni },
-    },
+    durum: puanEkle(
+      {
+        ...d,
+        mutluluk: yeniMutluluk,
+        gorevIlerlemesi: { ...d.gorevIlerlemesi, [tanim.kod]: yeni },
+      },
+      GAYRET_PUANLARI.gorev,
+      simdi
+    ),
     gorev: tanim,
   };
 }
@@ -699,13 +957,17 @@ export function namazGuncelle(d, vakit, deger, simdi, ayarlar = null) {
   if (namazGorevi && kilinanSayisi >= 1) {
     const mevcut = d.gorevIlerlemesi?.[namazGorevi.kod] ?? { ilerleme: 0, sonGun: null };
     if (mevcut.ilerleme < namazGorevi.hedef && mevcut.sonGun !== bugun) {
-      yeniDurum = {
-        ...yeniDurum,
-        gorevIlerlemesi: {
-          ...d.gorevIlerlemesi,
-          [namazGorevi.kod]: { ilerleme: mevcut.ilerleme + 1, sonGun: bugun },
+      yeniDurum = puanEkle(
+        {
+          ...yeniDurum,
+          gorevIlerlemesi: {
+            ...d.gorevIlerlemesi,
+            [namazGorevi.kod]: { ilerleme: mevcut.ilerleme + 1, sonGun: bugun },
+          },
         },
-      };
+        GAYRET_PUANLARI.gorev,
+        simdi
+      );
     }
   }
 
@@ -811,15 +1073,19 @@ export function gocmenTeklifEt(d, simdi, meydandanMi = false) {
 
   const kazanilanInsan = kabul ? Math.min(aday.kisiSayisi, bosYer) : 0;
   const yeniInsan = mevcutInsan + kazanilanInsan;
-  const yeniDurum = {
-    ...d,
-    ...(meydandanMi ? {} : { sonGocmenKontrol: simdi }),
-    ...(meydandanMi ? { sonMeydanOlayZamani: simdi } : {}),
-    envanter: {
-      ...d.envanter,
-      insan: yeniInsan,
+  const yeniDurum = puanEkle(
+    {
+      ...d,
+      ...(meydandanMi ? {} : { sonGocmenKontrol: simdi }),
+      ...(meydandanMi ? { sonMeydanOlayZamani: simdi } : {}),
+      envanter: {
+        ...d.envanter,
+        insan: yeniInsan,
+      },
     },
-  };
+    kabul ? GAYRET_PUANLARI.misafir : 0,
+    simdi
+  );
 
   return {
     durum: yeniDurum,

@@ -11,10 +11,11 @@ import {
   BIRLIK_UYE_SINIRI_VARSAYILAN,
 } from "@/lib/sunucu/ayarlarDeposu";
 import { govde, hata, oturumZorunlu } from "@/lib/sunucu/api";
-import { BINALAR, LEVELLAR, KAYNAKLAR } from "@/lib/oyun/sabitler";
+import { BINALAR, LEVELLAR, KAYNAKLAR, KARAKTER_KODLARI, KARAKTERLER } from "@/lib/oyun/sabitler";
 import { GOREV_TURLERI, LEVEL_GOREVLERI, LEVEL_ICERIKLERI, SEYYAH_GOREVLERI, levelGorevTanimlari } from "@/lib/oyun/gorevler";
 import { TURKU_HIKAYELERI } from "@/lib/oyun/hikayeler";
 import { sinifDurumu } from "@/lib/sunucu/sinifDurumu";
+import { ogrenciCinsiyetiniDegistir, ogrenciIlerlemesiniSifirla } from "@/lib/sunucu/ogrenciYonetimi";
 
 const GUN_MS = 24 * 60 * 60 * 1000;
 const KAYNAK_KODLARI = Object.keys(KAYNAKLAR);
@@ -306,8 +307,11 @@ async function tamYonetimVerisi() {
   const [kullanicilar, sinif, moderasyon] = await Promise.all([
     d
       .prepare(
-        `SELECT k.id, k.kullanici_adi, k.ad, k.rol, k.olusturma, COALESCE(o.level, 1) AS level
+        `SELECT k.id, k.kullanici_adi, k.ad, k.rol, k.olusturma, COALESCE(o.level, 1) AS level,
+                COALESCE(kr.envanter, 0) AS karakter_idx, COALESCE(pt.envanter, 0) AS puan
            FROM kullanicilar k LEFT JOIN oyuncu_durumu o ON o.kullanici_id = k.id
+           LEFT JOIN kaynaklar kr ON kr.kullanici_id = k.id AND kr.kaynak = 'oyuncu_karakter'
+           LEFT JOIN kaynaklar pt ON pt.kullanici_id = k.id AND pt.kaynak = 'gayret_puani'
           ORDER BY k.id ASC LIMIT 300`
       )
       .all(),
@@ -322,7 +326,10 @@ async function tamYonetimVerisi() {
     turkuler,
     birlik: { uyeSiniri: kayitli.birlik?.uyeSiniri ?? BIRLIK_UYE_SINIRI_VARSAYILAN, ...BIRLIK_UYE_SINIRI_ARALIK },
     binaOzellestirilmis: Object.keys(kayitli.binalar ?? {}).length > 0,
-    kullanicilar: kullanicilar.results ?? [],
+    kullanicilar: (kullanicilar.results ?? []).map(({ karakter_idx, ...u }) => ({
+      ...u,
+      cinsiyet: KARAKTERLER[KARAKTER_KODLARI[karakter_idx] ?? "alp"]?.cinsiyet ?? "erkek",
+    })),
     sinif,
     moderasyon,
     simdi: Date.now(),
@@ -374,6 +381,20 @@ export async function POST(request) {
         d.prepare("UPDATE kullanicilar SET rol = ? WHERE id = ?").bind(g.rol, hedefId),
         d.prepare("UPDATE oyuncu_durumu SET level = ? WHERE kullanici_id = ?").bind(level, hedefId),
       ]);
+    } else if (g.islem === "ilerlemeSifirla") {
+      const hedefId = Number(g.kullaniciId);
+      const d = await db();
+      const hedef = await d.prepare("SELECT id FROM kullanicilar WHERE id = ?").bind(hedefId).first();
+      if (!hedef) return hata("Bu kullanıcı bulunamadı.", 404);
+      if (g.onay !== true) return hata("Sıfırlama için onay gerekli.");
+      await ogrenciIlerlemesiniSifirla(d, hedefId);
+    } else if (g.islem === "cinsiyetDegistir") {
+      const hedefId = Number(g.kullaniciId);
+      if (!["kiz", "erkek"].includes(g.cinsiyet)) return hata("Cinsiyet geçersiz.");
+      const d = await db();
+      const hedef = await d.prepare("SELECT id FROM kullanicilar WHERE id = ?").bind(hedefId).first();
+      if (!hedef) return hata("Bu kullanıcı bulunamadı.", 404);
+      await ogrenciCinsiyetiniDegistir(d, hedefId, g.cinsiyet);
     } else if (g.islem === "moderasyon") {
       const d = await db();
       const id = Number(g.paylasimId);

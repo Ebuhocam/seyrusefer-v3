@@ -99,6 +99,7 @@ export default function Panel({ secim, oyun, kapat, onSecimDegistir }) {
   const baslikBilgi = mekanBasligi(secim, durum);
   const mutluluk = durum.mutluluk ?? 60;
   const konutKapasite = toplamKonutKapasitesi(durum.binalar);
+  const uretimAlani = secim.tur === "nokta" && Boolean(NOKTALAR[secim.id]?.kaynak);
 
   return (
     <div className="fixed inset-0 z-[400] flex flex-col overflow-hidden bg-stone-950 text-amber-50" style={{ backgroundImage: "var(--orgu), radial-gradient(120% 70% at 50% 0%, rgba(52,178,163,0.10), transparent 60%), linear-gradient(180deg, #16223a, #0d1628)" }}>
@@ -156,9 +157,16 @@ export default function Panel({ secim, oyun, kapat, onSecimDegistir }) {
         </div>
       </header>
 
-      {/* Tam Ekran Mekan Gövdesi */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6">
-        <div className="mx-auto max-w-5xl">
+      {/* Tam Ekran Mekan Gövdesi. Üretim alanlarında (tarla, orman, taş ocağı) oyun sahnesi
+          kalan yüksekliği doldurur: aşağı kaydırmadan tek ekranda oynanır. */}
+      <div
+        className={
+          uretimAlani
+            ? "flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-2 sm:px-4 sm:py-3"
+            : "flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6"
+        }
+      >
+        <div className={uretimAlani ? "mx-auto flex w-full max-w-6xl flex-1 flex-col" : "mx-auto max-w-5xl"}>
           {secim.tur === "bina" && (
             <BinaIcerik key={secim.id} id={secim.id} oyun={oyun} onSecimDegistir={onSecimDegistir} kapat={kapat} />
           )}

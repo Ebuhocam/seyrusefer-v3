@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { grafikProfili } from "./grafikProfili";
-import { ORMAN_KESIF_BOLGELERI } from "@/lib/oyun/sabitler";
+import { NOKTA_DOLUM_SAAT, ORMAN_KESIF_BOLGELERI, TARLA_TAZE_KALMA_SAAT } from "@/lib/oyun/sabitler";
+import { hikmetSec } from "@/lib/oyun/hikmetler";
+import HikmetKarti, { OdulSuzulmesi } from "./HikmetKarti";
 
 // =============================================================
 // SEYRÜSEFER v3 — 3D ÜRETİM MİNİ OYUNLARI MOTORU (Three.js)
@@ -23,6 +25,12 @@ const easeOutBack = (x) => {
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 };
+
+// Tek ekran düzeni: sahne, üretim panelinin kalan yüksekliğinin tamamını doldurur (aşağı kaydırma gerekmez).
+// Bilgi ve düğmeler sahnenin üstüne bindirilir.
+const SAHNE_KOK = "flex min-h-0 flex-1 flex-col";
+const SAHNE_KUTU =
+  "relative min-h-[280px] w-full flex-1 overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 select-none kisa:min-h-[230px]";
 
 function dokunmatikMi() {
   if (typeof window === "undefined") return false;
@@ -1238,42 +1246,42 @@ export function TasOcagi3DSahnesi({ oyun }) {
   }, []);
 
   return (
-    <div className="space-y-3">
-      <div className="tezhip rounded-2xl px-4 py-3 text-xs font-bold text-amber-100">{aktifMesaj}</div>
-
-      {/* 3D WebGL Taş Ocağı Sahnesi */}
-      <div className="relative aspect-[16/9] kisa:aspect-auto kisa:h-[calc(100dvh-4.5rem)] w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 max-sm:aspect-[4/5]">
-        <div ref={kapsayiciRef} className="h-full w-full cursor-crosshair" />
-        <div className="ust-levha pointer-events-none absolute top-3 left-3 rounded-xl px-3 py-1.5 text-[11px] font-black text-amber-200">
-          ⛰️ Taş Ocağı · Kayaya dokun, 3 darbede parçalanır
+    <div className={SAHNE_KOK}>
+      {/* 3D WebGL Taş Ocağı Sahnesi: bilgi üstte, kaya kartları altta sahnenin üzerinde */}
+      <div className={SAHNE_KUTU}>
+        <div ref={kapsayiciRef} className="absolute inset-0 cursor-crosshair" />
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex sm:inset-x-3 sm:top-3">
+          <div className="ust-levha min-w-0 rounded-xl px-3 py-1.5 text-[11px] leading-snug font-bold text-amber-100 sm:text-xs">
+            {aktifMesaj}
+          </div>
         </div>
-      </div>
 
-      {/* 6 bağımsız kaya durum kartları */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {noktalar.map((k) => {
-          const vurus = vurusSayilari[k.id] ?? 0;
-          return (
-            <button
-              key={k.id}
-              type="button"
-              disabled={!k.hazir || isleniyorId != null}
-              onClick={() => kayaDarbeVur(k.id)}
-              className={`flex flex-col items-center rounded-2xl p-2.5 text-center transition ${
-                k.hazir ? "ust-levha text-amber-100 hover:brightness-125" : "bg-stone-950/75 text-stone-500 ring-1 ring-stone-800"
-              }`}
-            >
-              <span className="text-[11px] font-black">{k.ad}</span>
-              <span className="mt-1 text-[10px] font-bold">
-                {k.hazir ? (
-                  <span className="text-emerald-300">⛏️ {vurus > 0 ? `Çatladı (${vurus}/3)` : `Sağlam (+${k.miktar} 🧱)`}</span>
-                ) : (
-                  <span>⏳ {sureYaz(k.kalanDakika)}</span>
-                )}
-              </span>
-            </button>
-          );
-        })}
+        {/* 6 bağımsız kaya durum kartları */}
+        <div className="absolute inset-x-2 bottom-2 z-20 grid grid-cols-3 gap-1.5 sm:inset-x-3 sm:grid-cols-6">
+          {noktalar.map((k) => {
+            const vurus = vurusSayilari[k.id] ?? 0;
+            return (
+              <button
+                key={k.id}
+                type="button"
+                disabled={!k.hazir || isleniyorId != null}
+                onClick={() => kayaDarbeVur(k.id)}
+                className={`flex flex-col items-center rounded-xl px-1.5 py-1 text-center transition sm:py-1.5 ${
+                  k.hazir ? "ust-levha text-amber-100 hover:brightness-125" : "bg-stone-950/80 text-stone-500 ring-1 ring-stone-800"
+                }`}
+              >
+                <span className="w-full truncate text-[10px] font-black sm:text-[11px]">{k.ad}</span>
+                <span className="text-[10px] font-bold">
+                  {k.hazir ? (
+                    <span className="text-emerald-300">⛏️ {vurus > 0 ? `Çatladı (${vurus}/3)` : `+${k.miktar} 🧱`}</span>
+                  ) : (
+                    <span>⏳ {sureYaz(k.kalanDakika)}</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -1309,6 +1317,40 @@ function otTutamiDokusuUret() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// Kesilmiş ağacın enine kesiti: kahverengi kabuk halkası + iç içe yıllık halkalar + çatlaklar
+function kesikYuzDokusuUret() {
+  const S = 128;
+  const [c, ctx] = tuvalYap(S, S);
+  const m = S / 2;
+  ctx.fillStyle = "#5b3b1f";
+  ctx.fillRect(0, 0, S, S);
+  const g = ctx.createRadialGradient(m, m, 2, m, m, m * 0.9);
+  g.addColorStop(0, "#c9a066");
+  g.addColorStop(0.75, "#b98d55");
+  g.addColorStop(1, "#8f6435");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(m, m, m * 0.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(92,58,28,0.55)";
+  for (let r = 6; r < m * 0.88; r += 5 + Math.random() * 3) {
+    ctx.lineWidth = 0.8 + Math.random() * 0.8;
+    ctx.beginPath();
+    ctx.ellipse(m + (Math.random() - 0.5) * 1.5, m + (Math.random() - 0.5) * 1.5, r, r * 0.97, Math.random(), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(60,36,16,0.6)";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(m + Math.cos(a) * 6, m + Math.sin(a) * 6);
+    ctx.lineTo(m + Math.cos(a) * m * 0.6, m + Math.sin(a) * m * 0.6);
+    ctx.stroke();
+  }
+  return dokuYap(c);
 }
 
 function KurumusAgac3DSahnesi({ bolgeAd, odulMiktar, onKesimTamam, bekliyor }) {
@@ -1491,10 +1533,26 @@ function KurumusAgac3DSahnesi({ bolgeAd, odulMiktar, onKesimTamam, bekliyor }) {
     koklar.position.y = 0.07;
     scene.add(koklar);
 
-    const centik = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.52), icOdunMat);
-    centik.position.set(0.22, 0.74, 0);
+    // Balta çentiği: gövdeye gömülü koyu oval yarık. (Eskiden açık renkli bir kutuydu; ağaç
+    // devrilince kütüğün üstünde dikdörtgen gibi kalıyordu.) Devrilmede gizlenir.
+    const centik = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x8a5d31, roughness: 0.9 })
+    );
+    centik.position.set(0.3, 0.72, 0);
     centik.visible = false;
     scene.add(centik);
+
+    // Kesik yüzeyler: devrilince kütüğün tepesinde ve yerdeki gövdenin dibinde yıllık halkalar görünür
+    const kesikDoku = kesikYuzDokusuUret();
+    dokular.push(kesikDoku);
+    const kesikMat = new THREE.MeshStandardMaterial({ map: kesikDoku, roughness: 0.85 });
+    const kutukKesik = new THREE.Mesh(new THREE.CircleGeometry(0.362, 24), kesikMat);
+    kutukKesik.rotation.x = -Math.PI / 2;
+    kutukKesik.position.y = 0.784;
+    kutukKesik.visible = false;
+    kutukKesik.receiveShadow = true;
+    scene.add(kutukKesik);
 
     const mentese = new THREE.Group();
     mentese.position.set(-0.18, 0.76, 0);
@@ -1503,6 +1561,11 @@ function KurumusAgac3DSahnesi({ bolgeAd, odulMiktar, onKesimTamam, bekliyor }) {
     const ustGovde = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 2.85, 10), kuruMat);
     ustGovde.position.set(0.18, 1.42, 0);
     mentese.add(ustGovde);
+    const govdeKesik = new THREE.Mesh(new THREE.CircleGeometry(0.352, 24), kesikMat);
+    govdeKesik.rotation.x = Math.PI / 2;
+    govdeKesik.position.set(0.18, -0.01, 0);
+    govdeKesik.visible = false;
+    mentese.add(govdeKesik);
 
     const dalBilgileri = [
       { y: 1.9, rotZ: -0.78, rotY: 0.3, boy: 1.3 },
@@ -1579,8 +1642,15 @@ function KurumusAgac3DSahnesi({ bolgeAd, odulMiktar, onKesimTamam, bekliyor }) {
       if (baltaDurum.vurdu) return;
       baltaDurum.vurdu = true;
       const no = baltaDurum.darbeNo;
-      centik.visible = true;
-      centik.scale.set(1, no * 0.75, 1);
+      if (no >= 3) {
+        // Ağaç devriliyor: çentik yerine düzgün kesik yüzeyler
+        centik.visible = false;
+        kutukKesik.visible = true;
+        govdeKesik.visible = true;
+      } else {
+        centik.visible = true;
+        centik.scale.set(0.42 + no * 0.08, 0.18 + no * 0.16, 1);
+      }
       yongaFirlat(no >= 3 ? 20 : 11, no >= 3 ? 1.2 : 1);
       parcacik.toz(0.3, 0.8, 0.1, no >= 3 ? 5 : 3, 0.9, 0xcdb88c);
       agacSarsinti = 1;
@@ -1720,44 +1790,46 @@ function KurumusAgac3DSahnesi({ bolgeAd, odulMiktar, onKesimTamam, bekliyor }) {
     };
   }, []);
 
-  return (
-    <div className="space-y-3">
-      <div className="tezhip flex flex-col gap-3 rounded-2xl px-4 py-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <span className="font-black text-amber-300">🪓 Kurumuş ağaç bulundu: {bolgeAd}</span>
-          <p className="mt-0.5 text-amber-100/85">
-            {hata
-              ? "Odunlar toplanamadı. Bir daha dene."
-              : devrildi
-              ? istekSuruyor
-                ? "Ağaç devrildi, odunlar toplanıyor…"
-                : "Ağaç devriliyor…"
-              : `Ağacın gövdesine veya düğmeye dokunarak baltayla 3 kez vur (+${odulMiktar} 🌲 odun).`}
-          </p>
-        </div>
-        {hata ? (
-          <button
-            type="button"
-            disabled={bekliyor || istekSuruyor}
-            onClick={kesimiBitir}
-            className="varak-dugme rounded-2xl px-5 py-2.5 text-xs max-sm:w-full"
-          >
-            🌲 Odunları Tekrar Topla
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={devrildi}
-            onClick={baltaVur}
-            className="varak-dugme rounded-2xl px-5 py-2.5 text-xs max-sm:w-full"
-          >
-            {devrildi ? "🌲 Ağaç Devrildi" : `🪓 Balta Vur (${vurus}/3)`}
-          </button>
-        )}
-      </div>
+  const yonerge = hata
+    ? "Odunlar toplanamadı. Bir daha dene."
+    : devrildi
+    ? istekSuruyor
+      ? "Ağaç devrildi, odunlar toplanıyor…"
+      : "Ağaç devriliyor…"
+    : `Ağacın gövdesine ya da düğmeye dokunarak baltayla 3 kez vur (+${odulMiktar} 🌲 odun).`;
 
-      <div className="relative aspect-[16/9] kisa:aspect-auto kisa:h-[calc(100dvh-4.5rem)] w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 max-sm:aspect-[4/5]">
-        <div ref={kapsayiciRef} className="h-full w-full cursor-pointer" />
+  return (
+    <div className={SAHNE_KOK}>
+      <div className={SAHNE_KUTU}>
+        <div ref={kapsayiciRef} className="absolute inset-0 cursor-pointer" />
+
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-start sm:inset-x-3 sm:top-3">
+          <div className="ust-levha min-w-0 rounded-xl px-3 py-1.5 text-[11px] leading-snug font-bold text-amber-100 sm:text-xs">
+            <span className="font-black text-amber-300">🪓 Kurumuş ağaç: {bolgeAd}.</span> {yonerge}
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
+          {hata ? (
+            <button
+              type="button"
+              disabled={bekliyor || istekSuruyor}
+              onClick={kesimiBitir}
+              className="varak-dugme pointer-events-auto rounded-2xl px-6 py-3 text-sm shadow-2xl"
+            >
+              🌲 Odunları Tekrar Topla
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={devrildi}
+              onClick={baltaVur}
+              className="varak-dugme varak-isilti pointer-events-auto rounded-2xl px-6 py-3 text-sm shadow-2xl"
+            >
+              {devrildi ? "🌲 Ağaç Devrildi" : `🪓 Balta Vur (${vurus}/3)`}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1768,7 +1840,7 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
   const [acilanSonuclar, setAcilanSonuclar] = useState({});
   const [aramaYapiliyorId, setAramaYapiliyorId] = useState(null);
   const [bilgiNotu, setBilgiNotu] = useState(
-    "🧭 Orman Keşif Haritası: Görevli her oduncu için günlük 2 sefer (arama) hakkın vardır. Bir bölgeye tıklayıp kurumuş ağaç ara!"
+    "🧭 Her oduncu günde 2 sefer hakkı verir. Bir bölgeye dokunup kurumuş ağaç ara ya da 🪓 Hepsini Topla ile oduncuları bütün seferlere gönder!"
   );
 
   const aktifBolgeBilgisi =
@@ -1802,6 +1874,35 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
     }
   };
 
+  // Ağaç devrilince ya da "Hepsini Topla" sonrası: ödül süzülür, ayet/hadis kartı açılır
+  const [kart, setKart] = useState(null);
+  const [suzulme, setSuzulme] = useState(null);
+  const sonucuGoster = (sonuc) => {
+    if (!sonuc) return;
+    const odul = { kereste: sonuc.miktar ?? 0, puan: sonuc.puan ?? 0 };
+    if (odul.kereste > 0 || odul.puan > 0) setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
+    setKart({ baslik: sonuc.mesaj, hikmet: hikmetSec("orman"), odul });
+  };
+
+  const hepsiniTopla = async () => {
+    if (aramaKilidiRef.current || oyun.bekliyor) return;
+    aramaKilidiRef.current = true;
+    let sonuc = null;
+    try {
+      sonuc = await oyun.ormanHepsiniTopla();
+    } finally {
+      aramaKilidiRef.current = false;
+    }
+    if (!sonuc) return;
+    setAcilanSonuclar((prev) => {
+      const yeni = { ...prev };
+      for (const b of sonuc.bolgeler ?? []) yeni[b.id] = b.tur;
+      return yeni;
+    });
+    setBilgiNotu(sonuc.mesaj);
+    sonucuGoster(sonuc);
+  };
+
   if (aktifBolgeBilgisi) {
     return (
       <KurumusAgac3DSahnesi
@@ -1811,31 +1912,24 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
         onKesimTamam={async () => {
           const s = await oyun.ormanAgacKes();
           if (s?.mesaj) setBilgiNotu(s.mesaj);
+          sonucuGoster(s);
           return s;
         }}
       />
     );
   }
 
-  return (
-    <div className="space-y-3">
-      {/* Sefer Hakkı & Bilgi Çubuğu */}
-      <div className="tezhip flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
-        <p className="text-xs font-bold text-amber-100">{bilgiNotu}</p>
-        <div className="flex items-center gap-2">
-          <span className="ust-levha rounded-xl px-3 py-1.5 text-xs font-black text-emerald-300">
-            🧭 Kalan Keşif Seferi: {sefer.kalanSefer} / {sefer.maksSefer} ({sefer.isci} İşçi × 2)
-          </span>
-        </div>
-      </div>
+  const toplanabilir = sefer.kalanSefer > 0 && sefer.isci > 0;
 
+  return (
+    <div className={SAHNE_KOK}>
       {/* İnteraktif Orman Keşif Haritası */}
-      <div className="relative aspect-[16/9] kisa:aspect-auto kisa:h-[calc(100dvh-4.5rem)] w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 select-none max-sm:aspect-[3/4]">
+      <div className={SAHNE_KUTU}>
         <img
           src="/assets/mekanlar/orman_sahne.webp"
           alt="Orman Keşif Haritası"
           draggable={false}
-          className="h-full w-full object-cover brightness-90"
+          className="absolute inset-0 h-full w-full object-cover brightness-90"
         />
         <div
           className="pointer-events-none absolute inset-0"
@@ -1844,6 +1938,21 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
               "radial-gradient(circle at center, rgba(16,38,20,0.18) 0%, rgba(10,24,14,0.62) 100%)",
           }}
         />
+
+        {/* Üst şerit: kalan sefer ve Hepsini Topla */}
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
+          <span className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-emerald-300 sm:text-xs">
+            🧭 Kalan Sefer: {sefer.kalanSefer} / {sefer.maksSefer} ({sefer.isci} İşçi × 2)
+          </span>
+          <button
+            type="button"
+            disabled={!toplanabilir || oyun.bekliyor || aramaYapiliyorId != null}
+            onClick={hepsiniTopla}
+            className="varak-dugme pointer-events-auto rounded-2xl px-3.5 py-2 text-xs shadow-xl sm:text-sm"
+          >
+            {toplanabilir ? `🪓 Hepsini Topla (${sefer.kalanSefer} sefer)` : "✅ Bugünkü seferler bitti"}
+          </button>
+        </div>
 
         {/* Keşif Bölgeleri (12 Nokta) */}
         {ORMAN_KESIF_BOLGELERI.map((b) => {
@@ -1857,11 +1966,11 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
               type="button"
               disabled={acildi || oyun.bekliyor || sefer.kalanSefer <= 0}
               onClick={() => bolgeAra(b)}
-              style={{ left: `${b.x}%`, top: `${b.y}%` }}
+              style={{ left: `clamp(3.4rem, ${b.x}%, calc(100% - 3.4rem))`, top: `${b.y}%` }}
               className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 transition duration-200 hover:scale-110 disabled:cursor-default disabled:hover:scale-100"
             >
               <div
-                className={`flex flex-col items-center rounded-2xl px-3 py-2 text-center shadow-xl ring-2 ${
+                className={`flex flex-col items-center rounded-2xl px-2 py-1.5 text-center shadow-xl ring-2 sm:px-3 sm:py-2 ${
                   araniyor
                     ? "animate-pulse bg-amber-500 text-stone-950 ring-white"
                     : acildi
@@ -1873,7 +1982,7 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
                     : "bg-stone-950/75 text-stone-500 ring-stone-700"
                 }`}
               >
-                <span className="text-lg sm:text-xl">
+                <span className="text-base sm:text-xl">
                   {araniyor
                     ? "🧭"
                     : acildi
@@ -1898,6 +2007,17 @@ export function OrmanKesifVeKesimSahnesi({ oyun }) {
             </button>
           );
         })}
+
+        {!kart && (
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center kisa:hidden">
+            <p className="ust-levha rounded-xl px-3 py-1.5 text-center text-[11px] font-bold text-amber-100 sm:text-xs">
+              {bilgiNotu}
+            </p>
+          </div>
+        )}
+
+        {suzulme && <OdulSuzulmesi key={suzulme.no} odul={suzulme.odul} />}
+        {kart && <HikmetKarti {...kart} onKapat={() => setKart(null)} />}
       </div>
     </div>
   );
@@ -2049,18 +2169,26 @@ function bakirIbrikOlustur() {
 const FIDE_ISLANMA = [0.12, 0.32, 0.52, 0.9, 0.71, 0.52];
 const SULAMA_TOPLAM = 1.3; // 0..1 ibrik gezisi, 1..1.3 son fidelerin büyüme payı
 
-function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
+/**
+ * Tek parselin yakın çekim 3D sahnesi. İki modu var:
+ * - mod "ekim":  boş/çürük toprak → ibrikle tohumları sula → filizler çıkar → onEkimTamam
+ * - mod "hasat": olgun mahsul → tek tek dokun ya da hepsini sepete topla → onHasatTamam
+ */
+function TarlaYakinCekimFPS({ parsel, mod = "hasat", onHasatTamam, onEkimTamam, onGeriDon }) {
+  const ekimModu = mod === "ekim";
   const kapsayiciRef = useRef(null);
   const sahneApiRef = useRef(null);
   const onHasatTamamRef = useRef(onHasatTamam);
-  // Evre: "kuru" -> "sulaniyor" -> "olgun" -> "tamam"
-  const [evre, setEvre] = useState("kuru");
+  const onEkimTamamRef = useRef(onEkimTamam);
+  // Ekim: "kuru" -> "sulaniyor" -> "tamam" · Hasat: "olgun" -> "tamam"
+  const [evre, setEvre] = useState(ekimModu ? "kuru" : "olgun");
   const [toplananAdet, setToplananAdet] = useState(0);
-  const evreRef = useRef("kuru");
+  const evreRef = useRef(ekimModu ? "kuru" : "olgun");
 
   useEffect(() => {
     onHasatTamamRef.current = onHasatTamam;
-  }, [onHasatTamam]);
+    onEkimTamamRef.current = onEkimTamam;
+  }, [onHasatTamam, onEkimTamam]);
 
   const evreYaz = useCallback((e) => {
     evreRef.current = e;
@@ -2117,8 +2245,12 @@ function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
     cayir.receiveShadow = true;
     scene.add(cayir);
 
-    // Toprak karık: ıslanınca koyulaşır
-    const toprakMat = new THREE.MeshStandardMaterial({ map: toprakDoku, color: new THREE.Color(0xb98a5c), roughness: 0.95 });
+    // Toprak karık: ıslanınca koyulaşır (hasatta toprak zaten sulanmış, koyu durur)
+    const toprakMat = new THREE.MeshStandardMaterial({
+      map: toprakDoku,
+      color: new THREE.Color(ekimModu ? 0xb98a5c : 0x7a5434),
+      roughness: ekimModu ? 0.95 : 0.75,
+    });
     const karikYatak = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 2.3), toprakMat);
     karikYatak.position.set(0, 0.08, -0.15);
     karikYatak.receiveShadow = true;
@@ -2245,7 +2377,8 @@ function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
     const parcacik = parcacikSistemiKur(scene, dokular);
     const sarsinti = sarsintiKur();
 
-    const anim = { mod: "bekle", ilerleme: 0, damlaSayac: 0, sesSayac: 0, kuyruk: [], kuyrukZaman: 0 };
+    // bekle (ekim, sulama öncesi) → sula → ekildi · hasat modunda doğrudan "olgun"
+    const anim = { mod: ekimModu ? "bekle" : "olgun", ilerleme: 0, damlaSayac: 0, sesSayac: 0, kuyruk: [], kuyrukZaman: 0 };
 
     const tekMeyveTopla = (indeks) => {
       const b = bitkiler[indeks];
@@ -2376,12 +2509,17 @@ function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
         }
 
         if (p >= SULAMA_TOPLAM) {
-          anim.mod = "olgun";
+          // Tohumlar ekildi ve sulandı: filizler toprakta, mahsul yarın olgunlaşır
+          anim.mod = "ekildi";
           ibrikKok.position.copy(dinlenmePos);
           ibrikKok.rotation.set(0, 0, 0);
-          evreRef.current = "olgun";
-          setEvre("olgun");
+          evreRef.current = "tamam";
+          setEvre("tamam");
+          parcacik.kivilcim(0, 0.5, -0.1, 10, 0.9);
+          window.setTimeout(() => onEkimTamamRef.current?.(), 650);
         }
+      } else if (anim.mod === "ekildi") {
+        ibrikKok.position.y = dinlenmePos.y + Math.sin(t * 2.2) * 0.012;
       } else if (anim.mod === "olgun") {
         ibrikKok.position.y = dinlenmePos.y + Math.sin(t * 2.2) * 0.012;
         if (anim.kuyruk.length > 0) {
@@ -2393,17 +2531,23 @@ function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
         }
       }
 
-      // Fideler: ibrik üstlerinden geçince sırayla yaylanarak büyür; rüzgârda salınır
+      // Ekimde: ibrik üstlerinden geçince tohumdan filiz yaylanarak çıkar (meyve yok).
+      // Hasatta: bitkiler tam boy, mahsul olgun. Rüzgârda salınırlar.
       for (let i = 0; i < bitkiler.length; i++) {
         const b = bitkiler[i];
         let g;
         if (anim.mod === "bekle") g = 0;
-        else if (anim.mod === "olgun") g = 1;
+        else if (anim.mod === "olgun" || anim.mod === "ekildi") g = 1;
         else g = clamp((anim.ilerleme - FIDE_ISLANMA[i]) / 0.3, 0, 1);
         b.buyume = g;
         const gg = g >= 1 ? 1 : easeOutBack(g);
-        b.fideGrup.scale.setScalar(0.45 + 0.62 * gg);
-        if (!b.ucuyor && !b.toplandi) {
+        if (ekimModu) {
+          b.fideGrup.scale.setScalar(0.02 + 0.5 * gg);
+          b.meyveGrup.scale.setScalar(0.01);
+        } else {
+          b.fideGrup.scale.setScalar(1.07);
+        }
+        if (!ekimModu && !b.ucuyor && !b.toplandi) {
           const m = Math.max(0.01, easeOutBack(clamp((g - 0.35) / 0.65, 0, 1)));
           let sc = m;
           // Olgun, toplanmamış mahsul "beni topla" diye hafifçe nabız atar
@@ -2497,153 +2641,287 @@ function TarlaYakinCekimFPS({ parsel, onHasatTamam, onGeriDon }) {
       // Sepete uçan meyveler sahnede kalır (traverse ile temizlenir); sahneden çıkmış olanlar yok
       sahneTemizle(scene, renderer, dokular, [damlaGeo, yanTahtaGeo, direkGeo, rayGeo, tutamGeo, { dispose: parcacik.birak }]);
     };
-  }, [parsel.id, parsel.tur]);
+  }, [parsel.id, parsel.tur, ekimModu]);
+
+  const yonerge = ekimModu
+    ? evre === "kuru"
+      ? `${parsel.evre === "curuk" ? "Çürüyen mahsul temizlendi. " : ""}Toprağa ya da bakır ibriğe dokun: tohumları ek ve sula!`
+      : evre === "sulaniyor"
+      ? "💧 İbrik tohumları suluyor, filizler topraktan başını çıkarıyor…"
+      : `🌱 Tohumlar ekildi! ${NOKTA_DOLUM_SAAT} saat sonra +${parsel.ekimMiktari} 🌾 olacak.`
+    : evre === "olgun"
+    ? `Olgun ${parsel.mahsulAd} mahsullerine dokun ya da hepsini sepete topla (${toplananAdet}/6).`
+    : "✅ Bütün mahsuller sepette!";
 
   return (
-    <div className="space-y-3">
-      <div className="tezhip flex flex-col gap-2 rounded-2xl px-4 py-3 text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+    <div className={SAHNE_KOK}>
+      <div className={SAHNE_KUTU}>
+        <div ref={kapsayiciRef} className="absolute inset-0 cursor-pointer" />
+
+        {/* Üst şerit: geri dönüş ve yönerge sahnenin üstünde */}
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start gap-2 sm:inset-x-3 sm:top-3">
           <button
             type="button"
             onClick={onGeriDon}
-            className="ust-levha shrink-0 rounded-xl px-3 py-1.5 text-xs font-black text-amber-200 hover:brightness-125"
+            className="ust-levha pointer-events-auto shrink-0 rounded-xl px-3 py-1.5 text-xs font-black text-amber-200 hover:brightness-125"
           >
-            ← Parsellere Dön
+            ← Parseller
           </button>
-          <div className="min-w-0">
-            <h4 className="text-xs font-black text-amber-100 sm:text-sm">
-              🌱 {parsel.ad} · Sulama ve Hasat (+{parsel.miktar} 🌾 mahsul)
-            </h4>
-            <p className="text-[11px] text-amber-200/80">
-              {evre === "kuru"
-                ? "1. adım: Toprağa veya bakır ibriğe dokunarak fideleri sula."
-                : evre === "sulaniyor"
-                ? "💧 Bakır ibrik fidelerin üzerinde geziniyor, mahsuller büyüyor…"
-                : evre === "olgun"
-                ? `2. adım: ${parsel.mahsulAd} mahsullerine tek tek dokun ya da hepsini topla (${toplananAdet}/6).`
-                : "✅ Tüm mahsuller sepete toplandı!"}
-            </p>
+          <div className="ust-levha min-w-0 rounded-xl px-3 py-1.5 text-[11px] leading-snug font-bold text-amber-100 sm:text-xs">
+            <span className="font-black text-amber-300">
+              {ekimModu ? "🌱" : "🧺"} {parsel.ad}:
+            </span>{" "}
+            {yonerge}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 max-sm:[&>button]:w-full">
+        {/* Alt eylem düğmesi */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
           {evre === "kuru" && (
-            <button type="button" onClick={sulamayiBaslat} className="varak-dugme rounded-2xl px-5 py-2.5 text-xs">
-              💧 İbriği Kaldır ve Sula
+            <button
+              type="button"
+              onClick={sulamayiBaslat}
+              className="varak-dugme varak-isilti pointer-events-auto rounded-2xl px-6 py-3 text-sm shadow-2xl"
+            >
+              💧 Tohumları Ek ve Sula
             </button>
           )}
           {evre === "olgun" && (
-            <button type="button" onClick={hepsiniElleTopla} className="varak-dugme rounded-2xl px-5 py-2.5 text-xs">
-              🌾 Hepsini Sepete Topla ({toplananAdet}/6)
+            <button
+              type="button"
+              onClick={hepsiniElleTopla}
+              className="varak-dugme varak-isilti pointer-events-auto rounded-2xl px-6 py-3 text-sm shadow-2xl"
+            >
+              🧺 Hepsini Sepete Topla ({toplananAdet}/6)
             </button>
           )}
         </div>
-      </div>
-
-      <div className="relative aspect-[16/9] kisa:aspect-auto kisa:h-[calc(100dvh-4.5rem)] w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 max-sm:aspect-[4/5]">
-        <div ref={kapsayiciRef} className="h-full w-full cursor-pointer" />
       </div>
     </div>
   );
 }
 
+// Tarla genel görünümü: Hay Day tadında parsel kartları
+const PARSEL_EMOJI = { domates: "🍅", bugday: "🌾", karpuz: "🍉" };
+// tarla_sahne.webp üzerindeki 3 taş bordürlü toprak yatağıyla hizalı konumlar
+const PARSEL_KONUMLARI = [
+  { left: "46%", top: "29%" },
+  { left: "76%", top: "48%" },
+  { left: "47%", top: "77%" },
+];
+
+function ParselKarti({ p, konum, kilitli, onSec }) {
+  const emoji = PARSEL_EMOJI[p.tur] ?? "🌾";
+  const tiklanabilir = !kilitli && p.evre !== "buyuyor";
+  const cerceve =
+    p.evre === "olgun"
+      ? p.soluyor
+        ? "ring-red-400 shadow-[0_0_26px_rgba(248,113,113,0.6)]"
+        : "ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.55)]"
+      : p.evre === "bos"
+      ? "ring-sky-300/90"
+      : p.evre === "curuk"
+      ? "ring-red-500/80"
+      : "ring-emerald-600/60";
+
+  return (
+    <button
+      type="button"
+      disabled={!tiklanabilir}
+      onClick={() => onSec(p.evre === "olgun" ? "hasat" : "ekim")}
+      // Dar ekranda kart kenardan taşmasın
+      style={{ left: `clamp(4.5rem, ${konum.left}, calc(100% - 4.5rem))`, top: konum.top }}
+      className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 transition duration-200 enabled:hover:scale-110 enabled:active:scale-95 disabled:cursor-default"
+    >
+      <div
+        className={`flex min-w-[8.5rem] flex-col items-center rounded-2xl bg-stone-950/88 px-3 py-2 text-center text-amber-100 shadow-2xl ring-2 ${cerceve}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`text-2xl leading-none sm:text-3xl ${p.evre === "olgun" ? "animate-bounce" : ""} ${
+            p.evre === "curuk" ? "grayscale-[0.4]" : ""
+          }`}
+        >
+          {p.evre === "olgun" ? emoji : p.evre === "buyuyor" ? "🌱" : p.evre === "curuk" ? "🥀" : "🌰"}
+        </span>
+        <span className="mt-1 text-xs font-black whitespace-nowrap sm:text-sm">{p.ad}</span>
+
+        {p.evre === "olgun" && (
+          <>
+            <span className="mt-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap text-stone-950">
+              🧺 Topla! +{p.miktar} 🌾
+            </span>
+            {p.curumeDakika != null && (
+              <span
+                className={`mt-0.5 text-[10px] font-bold whitespace-nowrap ${
+                  p.soluyor ? "animate-pulse text-red-300" : "text-amber-200/80"
+                }`}
+              >
+                {p.soluyor ? `⚠️ ${sureYaz(p.curumeDakika)} sonra çürür!` : `🕒 ${sureYaz(p.curumeDakika)} taze kalır`}
+              </span>
+            )}
+          </>
+        )}
+
+        {p.evre === "buyuyor" && (
+          <>
+            <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-stone-800">
+              <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(4, p.oran ?? 0)}%` }} />
+            </div>
+            <span className="mt-0.5 text-[10px] font-bold whitespace-nowrap text-emerald-200">
+              ⏳ {sureYaz(p.kalanDakika)} sonra olgun
+            </span>
+          </>
+        )}
+
+        {p.evre === "bos" && (
+          <span className="mt-1 rounded-full bg-sky-300 px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap text-stone-950">
+            🌱 Tohum Ek · yarın +{p.ekimMiktari} 🌾
+          </span>
+        )}
+
+        {p.evre === "curuk" && (
+          <>
+            <span className="text-[10px] font-bold whitespace-nowrap text-red-300">Vaktinde toplanmadı, çürüdü!</span>
+            <span className="mt-1 rounded-full bg-red-400 px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap text-stone-950">
+              🧹 Temizle ve Yeniden Ek
+            </span>
+          </>
+        )}
+      </div>
+    </button>
+  );
+}
+
 export function TarlaFPS3DSahnesi({ oyun }) {
   const parseller = oyun.sahaNoktalari("erzak");
-  const hazirParseller = parseller.filter((p) => p.hazir);
-  const toplamHazirMahsul = hazirParseller.reduce((t, p) => t + p.miktar, 0);
+  const olgunlar = parseller.filter((p) => p.evre === "olgun");
+  const buyuyenler = parseller.filter((p) => p.evre === "buyuyor");
+  const ekilecekler = parseller.filter((p) => p.evre === "bos" || p.evre === "curuk");
+  const curukVar = parseller.some((p) => p.evre === "curuk");
+  const soluyorVar = olgunlar.some((p) => p.soluyor);
+  const toplamHazirMahsul = olgunlar.reduce((t, p) => t + p.miktar, 0);
+  const iscisiz = (oyun.durum.isciler?.erzak ?? 1) <= 0;
 
-  const [seciliParselId, setSeciliParselId] = useState(null);
-  const [bilgi, setBilgi] = useState(
-    "🌾 Tarlada 3 bereketli parsel var! İstediğin parsele tıklayıp 3D sahnede bakır ibrikle sulayabilir veya sağ üstteki 'Hepsini Topla' düğmesiyle tüm hazır parselleri tek tıkla hasat edebilirsin."
-  );
+  const [yakin, setYakin] = useState(null); // { id, mod: "ekim" | "hasat" }
+  const [kart, setKart] = useState(null); // Hikmet Kartı: { baslik, hikmet, odul }
+  const [suzulme, setSuzulme] = useState(null); // { odul, no }
 
-  const aktifParsel = parseller.find((p) => p.id === seciliParselId && p.hazir) ?? null;
+  // Ekim ya da hasattan sonra: ödül süzülür, ardından ayet/hadis kartı açılır
+  const sonucuGoster = (sonuc) => {
+    if (!sonuc) return;
+    if (sonuc.tur === "hasat") {
+      const odul = { erzak: sonuc.miktar, puan: sonuc.puan };
+      setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
+      setKart({
+        baslik: `🌾 Hasat bereketli oldu! Şimdi boşalan ${sonuc.adet > 1 ? "parsellere" : "parsele"} yeniden tohum ek.`,
+        hikmet: hikmetSec("hasat"),
+        odul,
+      });
+    } else if (sonuc.tur === "ekim") {
+      const odul = { puan: sonuc.puan };
+      setSuzulme((onceki) => ({ odul, no: (onceki?.no ?? 0) + 1 }));
+      setKart({
+        baslik: `${sonuc.temizlenen > 0 ? "🧹 Çürüyen mahsul temizlendi. " : ""}🌱 Tohumlar ekildi! ${NOKTA_DOLUM_SAAT} saat sonra +${sonuc.beklenen} 🌾 olacak. Olgunlaşınca ${TARLA_TAZE_KALMA_SAAT} saat içinde gelip topla, yoksa çürür!`,
+        hikmet: hikmetSec(sonuc.temizlenen > 0 ? "curuk" : "ekim"),
+        odul,
+      });
+    }
+  };
 
-  if (aktifParsel) {
+  const aktifParsel = yakin ? parseller.find((p) => p.id === yakin.id) : null;
+  if (yakin && aktifParsel) {
     return (
       <TarlaYakinCekimFPS
+        key={`${aktifParsel.id}-${yakin.mod}`}
         parsel={aktifParsel}
-        onGeriDon={() => setSeciliParselId(null)}
+        mod={yakin.mod}
+        onGeriDon={() => setYakin(null)}
+        onEkimTamam={async () => {
+          const sonuc = await oyun.tarlaEk(aktifParsel.id);
+          setYakin(null);
+          sonucuGoster(sonuc);
+        }}
         onHasatTamam={async () => {
           const sonuc = await oyun.sahaHasat("erzak", aktifParsel.id);
-          setSeciliParselId(null);
-          if (sonuc?.mesaj) {
-            setBilgi(`${sonuc.mesaj} Diğer hazır parsellerden devam edebilirsin!`);
-          }
+          setYakin(null);
+          sonucuGoster(sonuc);
         }}
       />
     );
   }
 
-  // tarla_sahne.webp üzerindeki 3 ana taş bordürlü toprak yatağıyla birebir hizalı koordinatlar
-  const PARSEL_KONUMLARI = [
-    { id: 1, left: "46%", top: "29%" },
-    { id: 2, left: "76%", top: "48%" },
-    { id: 3, left: "47%", top: "77%" },
-  ];
+  const enYakinHasat = buyuyenler.length ? Math.min(...buyuyenler.map((p) => p.kalanDakika ?? 0)) : null;
+  const ipucu = iscisiz
+    ? "⚠️ Tarlada görevli çiftçi yok! Yukarıdan +1 kalıcı işçi görevlendir."
+    : soluyorVar
+    ? "⚠️ Acele et! Olgun mahsul çürümek üzere, hemen topla."
+    : curukVar
+    ? "🥀 Vaktinde toplanmayan mahsul çürüdü. Parseli temizle ve yeniden tohum ek!"
+    : olgunlar.length
+    ? "🧺 Olgun parsele dokun, mahsulü elinle sepete topla!"
+    : ekilecekler.length
+    ? "🌱 Boş parsele dokun ve tohum ek. Yarın gelip hasadını toplarsın!"
+    : `⏳ Fideler büyüyor. İlk hasat ${sureYaz(enYakinHasat)} sonra; olgunlaşınca ${TARLA_TAZE_KALMA_SAAT} saat içinde gel, topla!`;
 
   return (
-    <div className="space-y-3">
-      <div className="tezhip rounded-2xl px-4 py-3 text-xs leading-relaxed font-bold text-amber-100">{bilgi}</div>
-
-      {/* 3 Ayrı Sebze/Meyve Parseli Genel Görünümü */}
-      <div className="relative aspect-[16/9] kisa:aspect-auto kisa:h-[calc(100dvh-4.5rem)] w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 select-none max-sm:aspect-[3/4]">
+    <div className={SAHNE_KOK}>
+      <div className={SAHNE_KUTU}>
         <img
           src="/assets/mekanlar/tarla_sahne.webp"
-          alt="Tarla 3 Sebze ve Meyve Parseli"
+          alt="Tarla: üç sebze ve meyve parseli"
           draggable={false}
-          className="h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover"
         />
 
-        {/* Hepsini Topla: oyun çerçevesinin içinde, sağ üstte */}
-        <button
-          type="button"
-          disabled={hazirParseller.length === 0 || oyun.bekliyor}
-          onClick={async () => {
-            const sonuc = await oyun.sahaHepsiniTopla("erzak");
-            if (sonuc?.mesaj) setBilgi(sonuc.mesaj);
-          }}
-          className="varak-dugme absolute top-3 right-3 z-30 rounded-2xl px-3.5 py-2 text-xs shadow-xl sm:px-4 sm:py-2.5 sm:text-sm"
-        >
-          {hazirParseller.length > 0
-            ? `🌾 Hepsini Topla (+${toplamHazirMahsul})`
-            : "⏳ Parseller yetişiyor"}
-        </button>
-
-        {parseller.map((p, idx) => {
-          const kon = PARSEL_KONUMLARI[idx] ?? { left: "50%", top: "50%" };
-          return (
-            <button
-              key={p.id}
-              type="button"
-              disabled={!p.hazir || oyun.bekliyor}
-              onClick={() => setSeciliParselId(p.id)}
-              style={{ left: kon.left, top: kon.top }}
-              className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 transition duration-200 hover:scale-110 disabled:cursor-default disabled:hover:scale-100"
-            >
-              <div
-                className={`flex flex-col items-center rounded-2xl px-4 py-2.5 text-center shadow-2xl ring-2 ${
-                  p.hazir
-                    ? "bg-stone-950/92 text-amber-100 ring-amber-400 hover:bg-stone-900"
-                    : "bg-stone-950/80 text-stone-400 ring-stone-700"
-                }`}
+        {/* Üst şerit: tarla özeti ve toplu düğmeler */}
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
+          <div className="ust-levha rounded-xl px-3 py-1.5 text-[11px] font-black text-amber-100 sm:text-xs">
+            🧺 {olgunlar.length} olgun · 🌱 {buyuyenler.length} büyüyor
+            {ekilecekler.length > 0 ? ` · 🌰 ${ekilecekler.length} ekilecek` : ""}
+          </div>
+          <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
+            {olgunlar.length > 0 && (
+              <button
+                type="button"
+                disabled={oyun.bekliyor || iscisiz}
+                onClick={async () => sonucuGoster(await oyun.sahaHepsiniTopla("erzak"))}
+                className="varak-dugme rounded-2xl px-3.5 py-2 text-xs shadow-xl sm:text-sm"
               >
-                <span
-                  className="mb-1 inline-block h-3 w-9 rounded-full"
-                  style={{ backgroundColor: p.hazir ? p.renk : "#57534e" }}
-                />
-                <span className="text-xs font-black whitespace-nowrap sm:text-sm">{p.ad}</span>
-                <span className="mt-0.5 text-[10px] font-bold sm:text-[11px]">
-                  {p.hazir ? (
-                    <span className="text-sky-300">💧 Sula & Topla (+{p.miktar} 🌾)</span>
-                  ) : (
-                    <span>⏳ Yetişiyor ({sureYaz(p.kalanDakika)})</span>
-                  )}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+                🧺 Hepsini Topla (+{toplamHazirMahsul} 🌾)
+              </button>
+            )}
+            {ekilecekler.length > 0 && (
+              <button
+                type="button"
+                disabled={oyun.bekliyor || iscisiz}
+                onClick={async () => sonucuGoster(await oyun.tarlaHepsiniEk())}
+                className="rounded-2xl bg-gradient-to-b from-sky-300 to-sky-500 px-3.5 py-2 text-xs font-black text-stone-950 shadow-xl ring-1 ring-sky-100 hover:brightness-110 disabled:opacity-50 sm:text-sm"
+              >
+                🌱 Hepsini Ek ({ekilecekler.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {parseller.map((p, idx) => (
+          <ParselKarti
+            key={p.id}
+            p={p}
+            konum={PARSEL_KONUMLARI[idx] ?? { left: "50%", top: "50%" }}
+            kilitli={oyun.bekliyor || iscisiz}
+            onSec={(mod) => setYakin({ id: p.id, mod })}
+          />
+        ))}
+
+        {!kart && (
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center kisa:hidden">
+            <p className="ust-levha rounded-xl px-3 py-1.5 text-center text-[11px] font-bold text-amber-100 sm:text-xs">{ipucu}</p>
+          </div>
+        )}
+
+        {suzulme && <OdulSuzulmesi key={suzulme.no} odul={suzulme.odul} />}
+        {kart && <HikmetKarti {...kart} onKapat={() => setKart(null)} />}
       </div>
     </div>
   );

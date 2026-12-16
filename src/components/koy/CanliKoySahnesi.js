@@ -11,8 +11,8 @@ const fxOlcek = () => {
 
 // =============================================================
 // SEYRÜSEFER v3 — CANLI KÖY KATMANI
-//  * Gün ışığı: gerçek yerel saat (Europe/Istanbul) -> sabah altını, öğle, gün batımı,
-//    mehtaplı gece (lamba/ateş parıltıları + ateş böcekleri). Demo: ?saat=21 veya window.__seyirSaat
+//  * Gün ışığı: köy her zaman aydınlık gündüzdür (öğrencilerin çoğu akşam girdiği için gece kaldırıldı).
+//    Eski gün döngüsü yalnızca deneme için: ?saat=21 veya window.__seyirSaat
 //  * Harita dokusundan türetilen su maskesi ile resmin kendi dere/kanalı akar (karaya taşmaz)
 //  * Ağaç tacı salınımı, bulut gölgeleri, kuşlar, kelebekler, polen/yaprak, kamp ateşi
 //  * Patikalarda yürüyen küçük köylüler (y-derinlik sıralı)
@@ -129,6 +129,10 @@ const azHareketSunucu = () => false;
 const bosAbone = () => () => {};
 
 // ---------- Saat ve gün ışığı ----------
+// Köy her saatte canlı, aydınlık bir gündüz olarak görünür: öğlen saatinde karışım katmanları tamamen
+// kapalıdır (ekran kartına da en hafif hâl). Gerçek saate göre gün döngüsü istenirse GERCEK_SAAT = true.
+const GERCEK_SAAT = false;
+const GUNDUZ_SAATI = 12.5;
 let saatBicimleyici = null;
 function saatOku() {
   try {
@@ -144,6 +148,7 @@ function saatOku() {
   } catch {
     /* yoksay */
   }
+  if (!GERCEK_SAAT) return GUNDUZ_SAATI;
   try {
     if (!saatBicimleyici) {
       saatBicimleyici = new Intl.DateTimeFormat("en-GB", {

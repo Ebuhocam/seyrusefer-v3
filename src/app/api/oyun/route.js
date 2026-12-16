@@ -9,6 +9,9 @@ import {
   isciAta,
   sahaHasat,
   sahaHepsiniTopla,
+  tarlaEk,
+  tarlaHepsiniEk,
+  ormanHepsiniTopla,
   tasAvi,
   komsuEviGuzellestir,
   ormanKesifYap,
@@ -55,11 +58,20 @@ export async function POST(request) {
     case "sahaHepsiniTopla":
       sonuc = sahaHepsiniTopla(durum, g.kaynak, simdi);
       break;
+    case "tarlaEk":
+      sonuc = tarlaEk(durum, g.noktaId, simdi);
+      break;
+    case "tarlaHepsiniEk":
+      sonuc = tarlaHepsiniEk(durum, simdi);
+      break;
+    case "ormanHepsiniTopla":
+      sonuc = ormanHepsiniTopla(durum, simdi);
+      break;
     case "tasAvi":
       sonuc = tasAvi(durum, g.oran, simdi);
       break;
     case "komsuEviGuzellestir":
-      sonuc = komsuEviGuzellestir(durum, g.evId, g.oda);
+      sonuc = komsuEviGuzellestir(durum, g.evId, g.oda, simdi);
       break;
     case "ormanKesif":
       sonuc = ormanKesifYap(durum, g.bolgeId, simdi);
@@ -74,10 +86,10 @@ export async function POST(request) {
       sonuc = mektupTeslimAl(durum, simdi);
       break;
     case "karakterSec":
-      sonuc = karakterSec(durum, g.karakter, g.cinsiyet);
+      sonuc = karakterSec(durum, g.karakter);
       break;
     case "yukselt":
-      sonuc = yukselt(durum, g.binaId, ayarlar);
+      sonuc = yukselt(durum, g.binaId, ayarlar, simdi);
       break;
     case "levelAtla":
       sonuc = levelAtla(durum, simdi, ayarlar);

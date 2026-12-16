@@ -6,6 +6,7 @@ import { BIRLIK_ACILIS_LEVEL, ALAN_MUCADELESI_LEVEL, BIRLIK_BINALARI, BOLGELER, 
 import { bedelKontrol } from "@/lib/oyun/kurallar";
 import { oyunGunu } from "@/lib/oyun/gorevler";
 import { ekTablolariHazirla, kotuSozVarMi } from "@/lib/sunucu/ekTablolar";
+import { birlikCinsiyetSql, cinsiyetOf } from "@/lib/sunucu/cinsiyet";
 
 // Birlik kasası yalnızca bu üç kaynağı tutar (👥 İnsan bağışlanamaz, harcanamaz)
 const KASA_KAYNAKLARI = ["erzak", "kereste", "tas"];
@@ -92,7 +93,8 @@ async function haftalikDisiplinGetir(d, birlikId, bugun) {
 /** Bir hamlenin kazandıracağı güç: bölgenin temel gücü × son 7 günlük disiplin oranı */
 const hamleGucu = (bolge, disiplinYuzde) => Math.round(((Number(bolge.temelGuc) || 0) * disiplinYuzde) / 100);
 
-async function birlikDurumuGetir(kullaniciId, bugun, ayarlar = null) {
+/** cinsiyet: öğrencinin cinsiyeti. Kız ve erkek birlikleri birbirini görmez; Genel Harita'da da ayrı yarışır. */
+async function birlikDurumuGetir(kullaniciId, bugun, ayarlar = null, cinsiyet = "erkek") {
   const d = await db();
   await ekTablolariHazirla(d);
   const uyeSiniri = ayarlar?.birlik?.uyeSiniri ?? BIRLIK_UYE_SINIRI_VARSAYILAN;
@@ -114,9 +116,10 @@ async function birlikDurumuGetir(kullaniciId, bugun, ayarlar = null) {
               b.ad AS birlik_ad, b.renk AS birlik_renk
          FROM bolge_hamleleri h
          JOIN birlikler b ON b.id = h.birlik_id
-        WHERE h.guc > 0
+        WHERE h.guc > 0 AND ${birlikCinsiyetSql("b")} = ?
         ORDER BY h.guc DESC, h.guncelleme ASC, h.birlik_id ASC`
     )
+    .bind(cinsiyet)
     .all();
 
   const bolgeHaritasi = {};
@@ -155,10 +158,12 @@ async function birlikDurumuGetir(kullaniciId, bugun, ayarlar = null) {
                 (SELECT k.ad FROM kullanicilar k WHERE k.id = b.lider_id) AS lider_ad
            FROM birlikler b
            LEFT JOIN birlik_uyeleri u ON u.birlik_id = b.id
+          WHERE ${birlikCinsiyetSql("b")} = ?
           GROUP BY b.id
           ORDER BY uye_sayisi DESC, b.id DESC
           LIMIT 60`
       )
+      .bind(cinsiyet)
       .all();
     return {
       birlik: null,
@@ -267,7 +272,7 @@ export async function GET() {
   if (yanit) return yanit;
   const [durum, ayarlar] = await Promise.all([durumGetir(kullanici.id), oyunAyarlariniGetir()]);
   const bugun = oyunGunu(oyunSaati(durum));
-  return Response.json(await birlikDurumuGetir(kullanici.id, bugun, ayarlar));
+  return Response.json(await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyetOf(durum)));
 }
 
 const degisen = (sonuc) => Number(sonuc?.meta?.changes ?? 0);
@@ -281,6 +286,7 @@ export async function POST(request) {
   const simdi = oyunSaati(durum);
   const bugun = oyunGunu(simdi);
   const uyeSiniri = ayarlar?.birlik?.uyeSiniri ?? BIRLIK_UYE_SINIRI_VARSAYILAN;
+  const cinsiyet = cinsiyetOf(durum);
   const d = await db();
   const ek = {};
 
@@ -333,8 +339,14 @@ export async function POST(request) {
   } else if (g.eylem === "katil") {
     const birlikId = Number(g.birlikId);
     if (!Number.isInteger(birlikId)) return hata("Birlik bulunamadı.", 404);
-    const b = await d.prepare("SELECT id, ad FROM birlikler WHERE id = ?").bind(birlikId).first();
+    const b = await d
+      .prepare(`SELECT b.id, b.ad, ${birlikCinsiyetSql("b")} AS cinsiyet FROM birlikler b WHERE b.id = ?`)
+      .bind(birlikId)
+      .first();
     if (!b) return hata("Bu birlik artık yok. Listeyi yenileyip başka bir birlik seçebilirsin.", 404);
+    if (b.cinsiyet !== cinsiyet) {
+      return hata("Kız ve erkek öğrencilerin birlikleri ayrıdır. Kendi birliklerinden birine katılabilir ya da yeni birlik kurabilirsin.", 403);
+    }
     if (await uyelikGetir()) return hata("Zaten bir birliğin üyesisin.");
 
     // Kontenjan kontrolü ve ekleme tek SQL ifadesinde: aynı anda gelen istekler sınırı aşamaz
@@ -498,7 +510,7 @@ export async function POST(request) {
     const tanim = typeof binaId === "string" && Object.hasOwn(BIRLIK_BINALARI, binaId) ? BIRLIK_BINALARI[binaId] : null;
     if (!tanim) return hata("Geçersiz birlik binası.");
 
-    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar);
+    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyet);
     if (!veri.birlik) return hata("Önce bir birliğe katılmalısın.");
 
     const mevcutSeviye = veri.birlik.binalar?.[binaId] ?? 1;
@@ -541,7 +553,7 @@ export async function POST(request) {
     const aliciId = Number(g.aliciId);
     if (!Number.isInteger(aliciId) || aliciId === kullanici.id) return hata("Kendine teşvik gönderemezsin 🙂");
 
-    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar);
+    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyet);
     if (!veri.birlik) return hata("Önce bir birliğe katılmalısın.");
     const alici = veri.birlik.uyeler.find((u) => u.id === aliciId);
     if (!alici) return hata("Sadece kendi birliğindeki arkadaşlarını teşvik edebilirsin.", 403);
@@ -563,7 +575,7 @@ export async function POST(request) {
     const bolge = BOLGELER.find((b) => b.id === g.bolgeId);
     if (!bolge) return hata("Geçersiz bölge.");
 
-    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar);
+    const veri = await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyet);
     if (!veri.birlik) return hata("Hamle yapabilmek için önce bir birliğe katılmalısın.");
 
     const bedel = kasaBedeli(bolge.bedel);
@@ -607,7 +619,7 @@ export async function POST(request) {
       return hata("Hamle yapılamadı: kasa az önce başka bir işte kullanıldı. Kasaya bakıp tekrar dener misin?", 409);
     }
 
-    const sonrasi = await birlikDurumuGetir(kullanici.id, bugun, ayarlar);
+    const sonrasi = await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyet);
     const b = sonrasi.bolgeler.find((x) => x.id === bolge.id);
     const oncekiLider = veri.bolgeler.find((x) => x.id === bolge.id)?.lider ?? null;
     const sancakAlindi = !!b?.bizde && oncekiLider?.birlikId !== veri.birlik.id;
@@ -638,6 +650,6 @@ export async function POST(request) {
     return hata("Bilinmeyen birlik eylemi.");
   }
 
-  const guncelBirlik = await birlikDurumuGetir(kullanici.id, bugun, ayarlar);
+  const guncelBirlik = await birlikDurumuGetir(kullanici.id, bugun, ayarlar, cinsiyet);
   return oyunYaniti(kullanici, durum, { ...guncelBirlik, ...ek }, ayarlar);
 }

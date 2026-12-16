@@ -3,6 +3,7 @@ import { durumGetir, oyunSaati } from "@/lib/sunucu/oyunDeposu";
 import { oturumZorunlu } from "@/lib/sunucu/api";
 import { trGunNo } from "@/lib/oyun/kurallar";
 import { ekTablolariHazirla, uyelikBul } from "@/lib/sunucu/ekTablolar";
+import { birlikCinsiyetSql, cinsiyetOf } from "@/lib/sunucu/cinsiyet";
 
 /**
  * Medrese · Ortak Çalışma Salonu: birlik üyelerinin şu anki çalışmaları, bugünkü ve haftalık süreleri,
@@ -51,10 +52,10 @@ export async function GET() {
            FROM ders_calisma dc
            JOIN birlik_uyeleri u ON u.kullanici_id = dc.kullanici_id
            JOIN birlikler b ON b.id = u.birlik_id
-          WHERE dc.bitis IS NOT NULL AND dc.gun >= ?1
+          WHERE dc.bitis IS NOT NULL AND dc.gun >= ?1 AND ${birlikCinsiyetSql("b")} = ?2
           GROUP BY b.id ORDER BY dakika DESC`
       )
-      .bind(haftaBasi),
+      .bind(haftaBasi, cinsiyetOf(durum)),
   ]);
 
   const acikHarita = new Map();

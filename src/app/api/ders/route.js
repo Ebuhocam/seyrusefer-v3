@@ -3,6 +3,8 @@ import { durumGetir, durumYaz, oyunSaati } from "@/lib/sunucu/oyunDeposu";
 import { govde, hata, oturumZorunlu, oyunYaniti } from "@/lib/sunucu/api";
 import { trGunNo } from "@/lib/oyun/kurallar";
 import { ekTablolariHazirla } from "@/lib/sunucu/ekTablolar";
+import { puanEkle } from "@/lib/oyun/eylemler";
+import { GAYRET_PUANLARI } from "@/lib/oyun/sabitler";
 
 // Ders Çalışma Köşesi: kitap okuma, ödev ve konu tekrarı oturumları
 const TURLER = ["kitap", "odev", "tekrar"];
@@ -129,7 +131,12 @@ export async function POST(request) {
     let oyunVerisi = null;
     if (huzurKazanildi > 0) {
       const durum = await durumGetir(kullanici.id);
-      const yeni = { ...durum, mutluluk: Math.min(100, (durum.mutluluk ?? 60) + huzurKazanildi) };
+      // Her 30 dakikalık çalışma dilimi köye +1 Huzur, öğrenciye ⭐ Gayret Puanı getirir
+      const yeni = puanEkle(
+        { ...durum, mutluluk: Math.min(100, (durum.mutluluk ?? 60) + huzurKazanildi) },
+        huzurKazanildi * GAYRET_PUANLARI.ders,
+        oyunSaati(durum)
+      );
       await durumYaz(kullanici.id, yeni);
       oyunVerisi = await (await oyunYaniti(kullanici, yeni)).json();
     }

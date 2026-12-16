@@ -125,6 +125,13 @@ export async function durumOku(kullaniciId) {
   const guncelHuzurKontrol =
     gecenOnIkiSaat > 0 ? sonHuzurKontrol + gecenOnIkiSaat * 12 * 60 * 60 * 1000 : sonHuzurKontrol;
 
+  // ⭐ Gayret Puanı: toplam (envanter) ve bu haftanın puanı (envanter; son_toplama = hafta no)
+  const puan = Number(tumKaynakSatirlari.gayret_puani?.envanter ?? 0);
+  const puanHafta = {
+    hafta: Number(tumKaynakSatirlari.gayret_hafta?.son_toplama ?? 0),
+    puan: Number(tumKaynakSatirlari.gayret_hafta?.envanter ?? 0),
+  };
+
   let cozulenDavalar = [];
   try {
     cozulenDavalar = JSON.parse(o.cozulen_davalar || "[]");
@@ -155,6 +162,8 @@ export async function durumOku(kullaniciId) {
     mektupNo,
     madenMod,
     komsuEvleri,
+    puan,
+    puanHafta,
     gorevIlerlemesi: Object.fromEntries(
       gorevler.results.map((g) => [g.gorev_kodu, { ilerleme: g.ilerleme, sonGun: g.son_gun }])
     ),
@@ -288,6 +297,22 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
         kullaniciId,
         Math.max(0, KARAKTER_KODLARI.indexOf(durum.karakter ?? "ahmet")),
         durum.sonMeydanOlayZamani ?? 0
+      ),
+    d
+      .prepare(
+        `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, 'gayret_puani', ?2, 0)
+         ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?2`
+      )
+      .bind(kullaniciId, Math.max(0, Math.round(Number(durum.puan) || 0))),
+    d
+      .prepare(
+        `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, 'gayret_hafta', ?2, ?3)
+         ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?2, son_toplama = ?3`
+      )
+      .bind(
+        kullaniciId,
+        Math.max(0, Math.round(Number(durum.puanHafta?.puan) || 0)),
+        Math.max(0, Math.round(Number(durum.puanHafta?.hafta) || 0))
       ),
     d
       .prepare(

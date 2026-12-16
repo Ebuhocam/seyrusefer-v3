@@ -65,7 +65,7 @@ export const REHBER_ADIMLARI = [
     bolum: "tanitim",
     baslik: "Tanıtım 6/7: Tarla, Orman ve Taş Ocağı",
     metin:
-      "Köyümüzün çevresindeki Tarla (3 parsel), Orman (keşif seferleri) ve Taş Ocağı (6 kaya) üretim alanlarımızdır! İçlerinde kalıcı işçi görevlendirebilir, tarlada fideleri sulayıp mahsul toplayabilir ve ormanda kurumuş ağaçları kesebilirsin.",
+      "Köyümüzün çevresindeki Tarla (3 parsel), Orman (keşif seferleri) ve Taş Ocağı (6 kaya) üretim alanlarımızdır! İçlerinde kalıcı işçi görevlendirebilir, tarlaya tohum ekip ertesi gün hasat edebilir ve ormanda kurumuş ağaçları kesebilirsin.",
     hedefler: [
       { tur: "nokta", id: "tarla" },
       { tur: "nokta", id: "orman" },
@@ -106,11 +106,12 @@ export const REHBER_ADIMLARI = [
   {
     kod: "gorev_tarla",
     bolum: "gorev",
-    baslik: "3. Yapılacak İş: Tarladaki Parselleri Sula ve Topla!",
+    baslik: "3. Yapılacak İş: Tarlada Hasat Et ve Tohum Ek!",
     metin:
-      "Şimdi haritada parlayan Tarla'ya tıkla! Kuruyan parselleri bakır ibrikle sula, olgunlaşan mahsulü elinle topla. Boşta insanın varsa tarlaya kalıcı işçi de görevlendirebilirsin: yeni işçi, bir sonraki ekimden itibaren daha bol ürün getirir.",
-    hedefler: [{ tur: "nokta", id: "tarla", etiket: "🌾 Tarlaya Git ve Sula" }],
-    tamamMi: (durum) => (durum.sonEtkilesim?.erzak ?? 0) > 0,
+      "Şimdi haritada parlayan Tarla'ya tıkla! Olgunlaşan mahsulü topla, sonra boşalan parsellere yeni tohum ek. Ektiğin tohumlar yarın bu saatlerde yetişir; yetiştikten sonra iki gün üst üste gelmezsen çürür! Boşta insanın varsa tarlaya kalıcı işçi de görevlendirebilirsin: yeni işçi, bir sonraki ekimden itibaren daha bol ürün getirir.",
+    hedefler: [{ tur: "nokta", id: "tarla", etiket: "🌾 Tarlaya Git" }],
+    // Hasat edip en az bir parsele yeniden tohum ektiyse tamam
+    tamamMi: (durum) => Object.values(durum.sahaDurumu?.tarla ?? {}).some((v) => Number(v) > 0),
   },
   {
     kod: "gorev_orman",
@@ -252,7 +253,7 @@ function yeniGunAdimi(adim, durum) {
   return {
     ...adim,
     baslik: "🌅 Tekrar Hoş Geldin! Yeni Bir Gün Başladı",
-    metin: `Hayırlı sabahlar genç yönetici! Gece boyunca tarlan yeniden doldu, orman keşif seferlerin de yenilendi. Önce tarladaki hasadını topla, sonra ormana keşfe çık.${
+    metin: `Hoş geldin genç yönetici! Dün ektiğin tohumlar yetişmiş olabilir: çürümeden topla ve boşalan parsellere yeniden tohum ek. Orman keşif seferlerin de yenilendi.${
       kalanMetin ? ` Kıraathane'yi kurmak için ${kalanMetin} daha biriktirmen gerekiyor.` : " Kıraathane için gereken her şey hazır!"
     }`,
     hedefler: [
@@ -464,7 +465,7 @@ export default function RehberKarakter({
             <div className="min-w-0 flex-1">
               <p className="font-display text-sm font-black text-emerald-100">Yeniden hoş geldin! Yeni bir gün başladı.</p>
               <p className="text-[11px] leading-snug text-emerald-200/85">
-                Tarlan doldu, orman seferlerin yenilendi; Haberci de bugünün mektubunu getirdi.
+                Tarlana bak: yetişen mahsulü çürümeden topla! Orman seferlerin yenilendi; Haberci de bugünün mektubunu getirdi.
               </p>
             </div>
             <button

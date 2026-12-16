@@ -11,6 +11,7 @@ import {
 } from "@/lib/oyun/sabitler";
 import { kaynakAcikMi } from "@/lib/oyun/kurallar";
 import { sesAcikMi, sesAyarla } from "./ses";
+import SiralamaPenceresi from "./SiralamaPenceresi";
 
 export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla, rehberAcik, onRehberAcKapat }) {
   const { durum, level, kullanici, karakter } = oyun;
@@ -28,8 +29,10 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
       : "text-red-300 ring-red-500/50";
   const mutlulukIkon = mutluluk >= 70 ? "😊" : mutluluk >= 40 ? "🙂" : "😟";
 
-  const erkekKarakterler = Object.values(KARAKTERLER).filter((k) => k.cinsiyet === "erkek");
-  const kizKarakterler = Object.values(KARAKTERLER).filter((k) => k.cinsiyet === "kiz");
+  // Kız ve erkek öğrenciler ayrı oynar: karakter yalnızca kendi cinsiyetindekiler arasından değişir
+  const cinsiyet = durum.cinsiyet ?? karakter?.cinsiyet ?? "erkek";
+  const kendiKarakterleri = Object.values(KARAKTERLER).filter((k) => k.cinsiyet === cinsiyet);
+  const [siralamaAcik, setSiralamaAcik] = useState(false);
 
   const KATMANLAR = [
     { id: "koy", ikon: "🏡", ad: "Köyüm", acik: true },
@@ -117,6 +120,17 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
         >
           <span aria-hidden="true">🧭</span>
           <span className="hidden sm:inline kisa:hidden!">Rehber</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSiralamaAcik(true)}
+          title="Gayret Puanı ve sıralama tablosu"
+          className="ust-levha flex items-center gap-1 rounded-2xl px-2.5 py-2 text-xs font-black text-amber-200"
+        >
+          <span aria-hidden="true">🏆</span>
+          <Sayi deger={`${durum.puan ?? 0}`} />
+          <span className="hidden lg:inline kisa:hidden!">Sıralama</span>
         </button>
 
         {yoneticiMi && (
@@ -225,16 +239,17 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
               </button>
             </div>
 
-            {/* 5 ERKEK ÖĞRENCİ KARAKTERİ */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-bold text-amber-300">
-                  Erkek karakterler
+                  {cinsiyet === "kiz" ? "Kız karakterler" : "Erkek karakterler"}
                 </h4>
-                <span className="text-[11px] text-stone-400">Takke · Börk · İlim Talebesi · Seyyah</span>
+                <span className="text-[11px] text-stone-400">
+                  {cinsiyet === "kiz" ? "3 Başörtülü · 2 Açık Saçlı" : "Takke · Börk · İlim Talebesi · Seyyah"}
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                {erkekKarakterler.map((k) => {
+                {kendiKarakterleri.map((k) => {
                   const aktif = karakter?.id === k.id;
                   return (
                     <button
@@ -242,58 +257,7 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
                       type="button"
                       disabled={oyun.bekliyor}
                       onClick={async () => {
-                        await oyun.karakterSec(k.id, k.cinsiyet);
-                        setKarakterModalAcik(false);
-                      }}
-                      className={`group flex flex-col items-center rounded-2xl p-2.5 text-center ring-2 transition ${
-                        aktif
-                          ? "bg-gradient-to-b from-amber-500/30 to-amber-600/15 text-amber-100 ring-amber-400 shadow-lg"
-                          : "bg-stone-950/85 text-stone-300 ring-stone-800 hover:bg-stone-800 hover:ring-amber-500/40"
-                      }`}
-                    >
-                      <div className="flex h-24 w-full items-end justify-center rounded-xl bg-gradient-to-b from-stone-800/70 to-stone-950/90 p-1 ring-1 ring-amber-400/20">
-                        <img
-                          src={k.gorsel}
-                          alt={k.ad}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] transition-transform group-hover:scale-105"
-                        />
-                      </div>
-                      <span className="mt-2 text-xs font-black text-amber-100 sm:text-sm">
-                        {k.ikon} {k.ad}
-                      </span>
-                      <span className="mt-0.5 line-clamp-2 min-h-[1.75rem] text-[10px] leading-tight text-amber-300/85">
-                        {k.unvan}
-                      </span>
-                      {aktif && (
-                        <span className="mt-1.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-stone-950">
-                          ✅ Seçili
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 5 KIZ ÖĞRENCİ KARAKTERİ (3 BAŞÖRTÜLÜ + 2 BAŞÖRTÜSÜZ) */}
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-amber-300">
-                  Kız karakterler
-                </h4>
-                <span className="text-[11px] text-stone-400">3 Başörtülü · 2 Açık Saçlı</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                {kizKarakterler.map((k) => {
-                  const aktif = karakter?.id === k.id;
-                  return (
-                    <button
-                      key={k.id}
-                      type="button"
-                      disabled={oyun.bekliyor}
-                      onClick={async () => {
-                        await oyun.karakterSec(k.id, k.cinsiyet);
+                        await oyun.karakterSec(k.id);
                         setKarakterModalAcik(false);
                       }}
                       className={`group flex flex-col items-center rounded-2xl p-2.5 text-center ring-2 transition ${
@@ -329,6 +293,8 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
           </div>
         </div>
       )}
+
+      {siralamaAcik && <SiralamaPenceresi oyun={oyun} kapat={() => setSiralamaAcik(false)} />}
     </header>
   );
 }

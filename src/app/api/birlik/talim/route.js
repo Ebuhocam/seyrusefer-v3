@@ -15,6 +15,13 @@ import {
 } from "@/lib/oyun/talim";
 import { SORU_BANKASI } from "@/lib/oyun/soruBankasi";
 import { ekTablolariHazirla, uyelikBul } from "@/lib/sunucu/ekTablolar";
+import { cinsiyetOf } from "@/lib/sunucu/cinsiyet";
+
+// Kız ve erkek birlikleri ayrı talim haritalarında yarışır: kızların hücre anahtarları "kiz:" ile başlar
+const ON_EK = "kiz:";
+const hucreAnahtari = (hucreId, cinsiyet) => (cinsiyet === "kiz" ? `${ON_EK}${hucreId}` : hucreId);
+const haritaKosulu = (cinsiyet) => (cinsiyet === "kiz" ? `tb.hucre LIKE '${ON_EK}%'` : `tb.hucre NOT LIKE '${ON_EK}%'`);
+const hucreIdCoz = (anahtar) => (String(anahtar).startsWith(ON_EK) ? String(anahtar).slice(ON_EK.length) : String(anahtar));
 
 const SORU_HARITASI = new Map(SORU_BANKASI.map((s) => [s.id, s]));
 const DUELLO_PAY_MS = 25_000; // ağ gecikmesi payı
@@ -43,6 +50,7 @@ async function haklariHesapla(d, kullaniciId, durum, simdi) {
 
 async function haritaDurumu(d, kullaniciId, uyelik, durum, simdi) {
   const gunNo = trGunNo(simdi);
+  const cinsiyet = cinsiyetOf(durum);
   const hafta = talimHaftasi(gunNo);
   const [sahipler, gecen] = await d.batch([
     d
@@ -51,17 +59,17 @@ async function haritaDurumu(d, kullaniciId, uyelik, durum, simdi) {
            FROM talim_bolgeleri tb
            JOIN birlikler b ON b.id = tb.birlik_id
            LEFT JOIN kullanicilar k ON k.id = tb.kullanici_id
-          WHERE tb.hafta = ?1`
+          WHERE tb.hafta = ?1 AND ${haritaKosulu(cinsiyet)}`
       )
       .bind(hafta),
     d
       .prepare(
         `SELECT tb.birlik_id, b.ad, b.renk, COUNT(*) AS sayi FROM talim_bolgeleri tb JOIN birlikler b ON b.id = tb.birlik_id
-          WHERE tb.hafta = ?1 GROUP BY tb.birlik_id ORDER BY sayi DESC LIMIT 1`
+          WHERE tb.hafta = ?1 AND ${haritaKosulu(cinsiyet)} GROUP BY tb.birlik_id ORDER BY sayi DESC LIMIT 1`
       )
       .bind(hafta - 1),
   ]);
-  const sahipHarita = new Map((sahipler.results ?? []).map((r) => [r.hucre, r]));
+  const sahipHarita = new Map((sahipler.results ?? []).map((r) => [hucreIdCoz(r.hucre), r]));
   const hucreler = TALIM_HUCRELERI.map((h) => {
     const s = sahipHarita.get(h.id);
     return {
@@ -183,9 +191,10 @@ export async function POST(request) {
     let sonuc = { tur: "kaybetti" };
 
     if (hucre && Number(duello.hafta) === hafta) {
+      const anahtar = hucreAnahtari(hucre.id, cinsiyetOf(durum));
       const mevcut = await d
         .prepare(`SELECT birlik_id, takviye FROM talim_bolgeleri WHERE hafta = ?1 AND hucre = ?2`)
-        .bind(hafta, hucre.id)
+        .bind(hafta, anahtar)
         .first();
       const temelHedef = TALIM_ARAZILERI[hucre.arazi].hedef;
       const kendiBolgemiz = mevcut && mevcut.birlik_id === uyelik.birlik_id;
@@ -195,7 +204,7 @@ export async function POST(request) {
         if (kendiBolgemiz) {
           await d
             .prepare(`UPDATE talim_bolgeleri SET takviye = 1, guncelleme = ?3 WHERE hafta = ?1 AND hucre = ?2`)
-            .bind(hafta, hucre.id, an)
+            .bind(hafta, anahtar, an)
             .run();
           sonuc = { tur: "takviye" };
         } else {
@@ -204,7 +213,7 @@ export async function POST(request) {
               `INSERT INTO talim_bolgeleri (hafta, hucre, birlik_id, kullanici_id, takviye, guncelleme) VALUES (?1, ?2, ?3, ?4, 0, ?5)
                ON CONFLICT(hafta, hucre) DO UPDATE SET birlik_id = ?3, kullanici_id = ?4, takviye = 0, guncelleme = ?5`
             )
-            .bind(hafta, hucre.id, uyelik.birlik_id, kullanici.id, an)
+            .bind(hafta, anahtar, uyelik.birlik_id, kullanici.id, an)
             .run();
           sonuc = { tur: mevcut ? "geri_aldi" : "fethetti" };
         }

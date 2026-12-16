@@ -166,6 +166,32 @@ export function sayiyaEk(n) {
 }
 /** Parsel / kaya yeniden dolma süresi (1 işçiyle). 24 değil 20 saat: öğrenci her gün biraz farklı saatte girse de hasadı kaçırmaz. */
 export const NOKTA_DOLUM_SAAT = 20;
+/**
+ * Tarla döngüsü: tohum ek → 20 saatte yetişir → yetiştikten sonra 36 saat taze kalır → toplanmazsa çürür.
+ * (36 saat: tek günü kaçıran öğrenci mahsulünü kaybetmez, iki gün üst üste girmeyenin mahsulü çürür.
+ * 24 saatte denge testi, bir gün girmeyen öğrencinin oyununu neredeyse iki katına çıkardı.)
+ * Çürüyen mahsul hiçbir şey vermez; parsel temizlenip yeniden ekilir. (Hiç ekilmemiş parsel ilk hasada hazırdır.)
+ */
+export const TARLA_TAZE_KALMA_SAAT = 36;
+/** Çürümesine bu kadar saat kala parsel "acele et" uyarısı verir */
+export const TARLA_SOLMA_UYARI_SAAT = 6;
+
+// ---------- ⭐ GAYRET PUANI (sıralama tablosu) ----------
+// Mahsul/odun/taş harcanır; Gayret Puanı ise öğrencinin emeğinin kalıcı kaydıdır, hiç azalmaz.
+// Hem toplam hem de bu haftanın puanı tutulur; sıralama tablosu kız ve erkek öğrenciler için ayrıdır.
+export const GAYRET_PUANLARI = {
+  tohumEk: 2, // parsel başına
+  hasat: 3, // zamanında toplanan parsel başına (çürüyen mahsul puan vermez)
+  agacKes: 4, // devrilen kurumuş ağaç başına
+  kayaKir: 3, // kırılan kaya başına (Taş Avı'nda hazır kaya başına)
+  gorev: 10, // görev ilerlemesi (hadis, video, sınav, dava, namaz, aile…)
+  mektup: 3, // Haberci'den mektup teslim almak
+  komsu: 5, // komşu evini güzelleştirmek
+  misafir: 5, // köye yeni ahali yerleşmesi
+  binaSeviye: 20, // bina kurma/yükseltme: hedef seviye × 20
+  levelAtla: 100,
+  ders: 5, // Ders Köşesi'nde her 30 dakikalık çalışma dilimi
+};
 /** Ormanda devrilen bir kurumuş ağacın verdiği odun (1 işçiyle). Günde 2 seferde ortalama ≈ 24 odun eder. */
 export const AGAC_TEMEL_ODUL = 18;
 export const KAYNAKLAR = {

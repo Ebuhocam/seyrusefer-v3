@@ -806,7 +806,9 @@ export default function KoyHaritasi({ baslangic }) {
                   const dolumOrani = dBilgi?.dolumOrani ?? 0;
                   const kapasite = dBilgi?.kapasite ?? 24;
                   const dolu = n.kaynak && acik && bekleyen >= kapasite;
-                  const uretimUnlem = Boolean(n.kaynak && acik && (dBilgi?.hazirAdet ?? 0) > 0);
+                  // Tarlada boş ya da çürümüş parsel de iş bekler (tohum ekilecek / temizlenecek).
+                  const isBekleyen = n.kaynak === "erzak" ? dBilgi?.isBekleyenAdet ?? 0 : dBilgi?.hazirAdet ?? 0;
+                  const uretimUnlem = Boolean(n.kaynak && acik && isBekleyen > 0);
                   const noktaSayi = noktaGorevSayisi(id, oyun);
                   const rehberVurgulu = rehberHedefleri.some((h) => h.tur === "nokta" && h.id === id);
                   const kameraOdakli = rehberKameraHedefleri.some((h) => h.tur === "nokta" && h.id === id);
@@ -902,7 +904,11 @@ export default function KoyHaritasi({ baslangic }) {
                             }`}
                           >
                             {n.kaynak === "erzak"
-                              ? `${KAYNAKLAR.erzak.ikon} ${dBilgi?.hazirAdet ?? 0}/${dBilgi?.toplamAdet ?? 3} Parsel`
+                              ? (dBilgi?.curukAdet ?? 0) > 0
+                                ? `🥀 ${dBilgi.curukAdet} Çürük Parsel`
+                                : (dBilgi?.bosAdet ?? 0) > 0 && (dBilgi?.hazirAdet ?? 0) === 0
+                                ? `🌱 ${dBilgi.bosAdet} Parsel Boş`
+                                : `${KAYNAKLAR.erzak.ikon} ${dBilgi?.hazirAdet ?? 0}/${dBilgi?.toplamAdet ?? 3} Olgun`
                               : n.kaynak === "kereste"
                               ? `🧭 ${dBilgi?.hazirAdet ?? 0}/${dBilgi?.toplamAdet ?? 2} Sefer`
                               : `${KAYNAKLAR.tas.ikon} ${dBilgi?.hazirAdet ?? 0}/${dBilgi?.toplamAdet ?? 6} Kaya`}

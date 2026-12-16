@@ -73,7 +73,7 @@ export function useOyun(baslangic) {
         }
         veriUygula(j);
         if (basariMesaji) setMesaj({ tur: "tamam", metin: basariMesaji });
-        if (["topla", "sahaHasat", "sahaHepsiniTopla", "ormanAgacKes", "tasAvi"].includes(govde?.eylem)) sesCal("toplama");
+        if (["topla", "sahaHasat", "sahaHepsiniTopla", "ormanAgacKes", "ormanHepsiniTopla", "tasAvi"].includes(govde?.eylem)) sesCal("toplama");
         return j;
       } catch {
         setMesaj({ tur: "hata", metin: "Sunucuya ulaşılamadı" });
@@ -140,6 +140,25 @@ export function useOyun(baslangic) {
     return j?.sonuc ?? null;
   };
 
+  // Tarla: tohum ek (tek parsel ya da bütün boş/çürük parseller). Sonuç Hikmet Kartı için döner.
+  const tarlaEk = async (noktaId) => {
+    const j = await gonder({ eylem: "tarlaEk", noktaId });
+    if (j?.sonuc?.mesaj) setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
+    return j?.sonuc ?? null;
+  };
+
+  const tarlaHepsiniEk = async () => {
+    const j = await gonder({ eylem: "tarlaHepsiniEk" });
+    if (j?.sonuc?.mesaj) setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
+    return j?.sonuc ?? null;
+  };
+
+  const ormanHepsiniTopla = async () => {
+    const j = await gonder({ eylem: "ormanHepsiniTopla" });
+    if (j?.sonuc?.mesaj) setMesaj({ tur: j.sonuc.agac ? "tamam" : "bilgi", metin: j.sonuc.mesaj });
+    return j?.sonuc ?? null;
+  };
+
   const ormanKesif = async (bolgeId) => {
     const j = await gonder({ eylem: "ormanKesif", bolgeId });
     if (j?.sonuc?.mesaj) {
@@ -175,8 +194,8 @@ export function useOyun(baslangic) {
     return j?.sonuc ?? null;
   };
 
-  const karakterSec = async (yeniKarakter, yeniCinsiyet) => {
-    const j = await gonder({ eylem: "karakterSec", karakter: yeniKarakter, cinsiyet: yeniCinsiyet });
+  const karakterSec = async (yeniKarakter) => {
+    const j = await gonder({ eylem: "karakterSec", karakter: yeniKarakter });
     if (j?.sonuc?.mesaj) {
       setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
     }
@@ -255,6 +274,9 @@ export function useOyun(baslangic) {
     isciAta,
     sahaHasat,
     sahaHepsiniTopla,
+    tarlaEk,
+    tarlaHepsiniEk,
+    ormanHepsiniTopla,
     tasAvi,
     komsuEviGuzellestir,
     ormanKesif,

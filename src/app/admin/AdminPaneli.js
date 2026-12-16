@@ -1052,6 +1052,11 @@ export default function AdminPaneli() {
         {anaSekme === "kullanicilar" && (
           <section className="rounded-3xl bg-stone-900/90 p-5 ring-1 ring-stone-800 space-y-3">
             <h2 className="text-base font-black text-amber-300">👥 Kayıtlı Kullanıcılar ({veri.kullanicilar.length})</h2>
+            <p className="text-xs text-amber-200/70">
+              Kız ve erkek öğrenciler ayrı oynar (birlik, Çınar Altı, Genel Harita, sıralama). Cinsiyet kayıtta yanlış seçildiyse buradan
+              düzeltebilirsin. &quot;İlerlemeyi sıfırla&quot; öğrencinin köyünü, kaynaklarını, görevlerini, puanını ve birlik üyeliğini
+              silip onu 1. levelın başına döndürür; hesabı ve karakteri kalır. Bu işlem geri alınamaz.
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -1061,6 +1066,8 @@ export default function AdminPaneli() {
                     <th className="py-2 pr-3">Kullanıcı Adı</th>
                     <th className="py-2 pr-3">Level</th>
                     <th className="py-2 pr-3">Rol</th>
+                    <th className="py-2 pr-3">Cinsiyet</th>
+                    <th className="py-2 pr-3">⭐ Puan</th>
                     <th className="py-2">İşlem</th>
                   </tr>
                 </thead>
@@ -1073,6 +1080,18 @@ export default function AdminPaneli() {
                         gonder(
                           { islem: "kullaniciGuncelle", kullaniciId: u.id, rol, level },
                           `${u.ad} güncellendi`
+                        )
+                      }
+                      cinsiyetDegistir={(cinsiyet) =>
+                        gonder(
+                          { islem: "cinsiyetDegistir", kullaniciId: u.id, cinsiyet },
+                          `${u.ad}: cinsiyet ${cinsiyet === "kiz" ? "kız" : "erkek"} olarak düzeltildi`
+                        )
+                      }
+                      sifirla={() =>
+                        gonder(
+                          { islem: "ilerlemeSifirla", kullaniciId: u.id, onay: true },
+                          `${u.ad} adlı öğrencinin ilerlemesi sıfırlandı`
                         )
                       }
                     />
@@ -1175,10 +1194,12 @@ function Moderasyon({ liste, kaydediyor, karar }) {
   );
 }
 
-function KullaniciSatiri({ u, kaydet }) {
+function KullaniciSatiri({ u, kaydet, cinsiyetDegistir, sifirla }) {
   const [rol, setRol] = useState(u.rol);
   const [level, setLevel] = useState(u.level);
   const [onayBekliyor, setOnayBekliyor] = useState(false);
+  const [sifirOnay, setSifirOnay] = useState(false);
+  const [cinsiyetOnay, setCinsiyetOnay] = useState(null);
   const degisti = rol !== u.rol || Number(level) !== Number(u.level);
   // Rol değişimi ya da level düşürme geri alması zahmetli işlemlerdir: önce satır içi onay istenir
   const onayGerekli = rol !== u.rol || Number(level) < Number(u.level);
@@ -1213,6 +1234,38 @@ function KullaniciSatiri({ u, kaydet }) {
           <option value="admin">Admin</option>
         </select>
       </td>
+      <td className="py-2.5 pr-3">
+        {cinsiyetOnay ? (
+          <span className="inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-red-950/80 px-2 py-1 ring-1 ring-red-400/50">
+            <span className="text-xs font-bold text-red-100">{cinsiyetOnay === "kiz" ? "Kız" : "Erkek"} yapılsın mı?</span>
+            <button
+              type="button"
+              onClick={() => {
+                const c = cinsiyetOnay;
+                setCinsiyetOnay(null);
+                cinsiyetDegistir(c);
+              }}
+              className="rounded-md bg-red-600 px-2 py-1 text-xs font-black text-white"
+            >
+              Evet
+            </button>
+            <button type="button" onClick={() => setCinsiyetOnay(null)} className="rounded-md bg-stone-800 px-2 py-1 text-xs text-stone-200">
+              Vazgeç
+            </button>
+          </span>
+        ) : (
+          <select
+            value={u.cinsiyet}
+            onChange={(e) => e.target.value !== u.cinsiyet && setCinsiyetOnay(e.target.value)}
+            className="rounded-lg bg-stone-950 px-2 py-1 text-amber-50 ring-1 ring-stone-700"
+            title="Kayıtta yanlış seçildiyse düzelt. Karakteri o cinsiyetin ilk karakterine geçer; başka üyeleri olan birliğinden çıkar."
+          >
+            <option value="erkek">👦 Erkek</option>
+            <option value="kiz">👧 Kız</option>
+          </select>
+        )}
+      </td>
+      <td className="py-2.5 pr-3 font-bold tabular-nums text-amber-200">{u.puan ?? 0}</td>
       <td className="py-2.5">
         {onayBekliyor ? (
           <span className="inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-red-950/80 px-2 py-1 ring-1 ring-red-400/50">
@@ -1234,14 +1287,43 @@ function KullaniciSatiri({ u, kaydet }) {
             </button>
           </span>
         ) : (
-          <button
-            type="button"
-            disabled={!degisti}
-            onClick={() => (onayGerekli ? setOnayBekliyor(true) : kaydet(rol, level))}
-            className="varak-dugme rounded-lg px-3 py-1 font-bold disabled:opacity-40"
-          >
-            Kaydet
-          </button>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!degisti}
+              onClick={() => (onayGerekli ? setOnayBekliyor(true) : kaydet(rol, level))}
+              className="varak-dugme rounded-lg px-3 py-1 font-bold disabled:opacity-40"
+            >
+              Kaydet
+            </button>
+            {sifirOnay ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-red-950/80 px-2 py-1 ring-1 ring-red-400/50">
+                <span className="text-xs font-bold text-red-100">Her şey silinsin mi? Geri alınamaz.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSifirOnay(false);
+                    sifirla();
+                  }}
+                  className="rounded-md bg-red-600 px-2 py-1 text-xs font-black text-white"
+                >
+                  Evet, sıfırla
+                </button>
+                <button type="button" onClick={() => setSifirOnay(false)} className="rounded-md bg-stone-800 px-2 py-1 text-xs text-stone-200">
+                  Vazgeç
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSifirOnay(true)}
+                title="Öğrencinin bütün oyun ilerlemesini siler ve 1. levelın başına döndürür"
+                className="rounded-lg bg-red-900/70 px-2.5 py-1 text-xs font-bold text-red-100 ring-1 ring-red-400/40 hover:bg-red-800"
+              >
+                🔄 İlerlemeyi sıfırla
+              </button>
+            )}
+          </span>
         )}
       </td>
     </tr>

@@ -5,6 +5,13 @@ import { govde, hata, oturumZorunlu, oyunYaniti } from "@/lib/sunucu/api";
 import { gorevIlerlet } from "@/lib/oyun/eylemler";
 import { oyunGunu } from "@/lib/oyun/gorevler";
 import { BIRLIK_ACILIS_LEVEL, KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
+import { cinsiyetSql } from "@/lib/sunucu/cinsiyet";
+
+/** Öğrencinin cinsiyeti: Çınar Altı'nda kız ve erkek öğrenciler yalnızca kendi aralarındaki paylaşımları görür */
+async function cinsiyetBul(d, kullaniciId) {
+  const r = await d.prepare(`SELECT ${cinsiyetSql("?1")} AS c`).bind(kullaniciId).first();
+  return r?.c === "kiz" ? "kiz" : "erkek";
+}
 
 // Çınar Altı kuralları (kötüye kullanımı ve ödül avcılığını önlemek için)
 const PAYLASIM_ODUL_GUNLUK = 3; // günde ilk 3 paylaşım Huzur ve görev ilerlemesi kazandırır
@@ -101,6 +108,7 @@ function icerikCoz(hamIcerik) {
 
 async function paylasimlariGetir(aktifKullaniciId) {
   const d = await db();
+  const cinsiyet = await cinsiyetBul(d, aktifKullaniciId);
 
   // Öğretmenin ya da şikâyetlerin gizlediği paylaşımlar akışa hiç girmez
   const paylasimlar = await d
@@ -114,10 +122,11 @@ async function paylasimlariGetir(aktifKullaniciId) {
          JOIN kullanicilar k ON k.id = p.kullanici_id
          LEFT JOIN oyuncu_durumu od ON od.kullanici_id = p.kullanici_id
          LEFT JOIN kaynaklar kr ON kr.kullanici_id = p.kullanici_id AND kr.kaynak = 'oyuncu_karakter'
-        WHERE p.gizli = 0
+        WHERE p.gizli = 0 AND ${cinsiyetSql("p.kullanici_id")} = ?
         ORDER BY p.olusturma DESC
         LIMIT 35`
     )
+    .bind(cinsiyet)
     .all();
 
   if (!paylasimlar.results.length) return [];
@@ -134,10 +143,10 @@ async function paylasimlariGetir(aktifKullaniciId) {
            FROM meydan_yorumlar y
            JOIN kullanicilar k ON k.id = y.kullanici_id
            LEFT JOIN kaynaklar kr ON kr.kullanici_id = y.kullanici_id AND kr.kaynak = 'oyuncu_karakter'
-          WHERE y.paylasim_id IN (${yerTutucular})
+          WHERE y.paylasim_id IN (${yerTutucular}) AND ${cinsiyetSql("y.kullanici_id")} = ?
           ORDER BY y.olusturma ASC`
       )
-      .bind(...idler),
+      .bind(...idler, cinsiyet),
     d
       .prepare(
         `SELECT paylasim_id, kullanici_id
@@ -224,8 +233,8 @@ export async function POST(request) {
   // 1. BEĞENİ (aç/kapat). Huzur ödülü yalnızca bir paylaşımın İLK beğenisinde, kendi paylaşımı değilse ve günlük sınırlar içindeyse verilir.
   if (tur === "begeni") {
     const p = await d
-      .prepare("SELECT id, kullanici_id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0")
-      .bind(Number(paylasimId))
+      .prepare(`SELECT id, kullanici_id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0 AND ${cinsiyetSql("meydan_paylasimlari.kullanici_id")} = ?`)
+      .bind(Number(paylasimId), await cinsiyetBul(d, kullanici.id))
       .first();
     if (!p) return hata("Bu paylaşım artık yok.", 404);
 
@@ -265,8 +274,8 @@ export async function POST(request) {
   // 2. ŞİKÂYET: her öğrenci bir paylaşımı bir kez bildirebilir; 3 ayrı bildirim paylaşımı akıştan kaldırır
   if (tur === "sikayet") {
     const p = await d
-      .prepare("SELECT id, kullanici_id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0")
-      .bind(Number(paylasimId))
+      .prepare(`SELECT id, kullanici_id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0 AND ${cinsiyetSql("meydan_paylasimlari.kullanici_id")} = ?`)
+      .bind(Number(paylasimId), await cinsiyetBul(d, kullanici.id))
       .first();
     if (!p) return hata("Bu paylaşım artık yok.", 404);
     if (p.kullanici_id === kullanici.id) return hata("Kendi paylaşımını bildiremezsin; istersen silmesi için öğretmenine söyleyebilirsin.");
@@ -365,7 +374,10 @@ export async function POST(request) {
   }
 
   // 4. YORUM
-  const p = await d.prepare("SELECT id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0").bind(Number(paylasimId)).first();
+  const p = await d
+    .prepare(`SELECT id FROM meydan_paylasimlari WHERE id = ? AND gizli = 0 AND ${cinsiyetSql("meydan_paylasimlari.kullanici_id")} = ?`)
+    .bind(Number(paylasimId), await cinsiyetBul(d, kullanici.id))
+    .first();
   if (!p) return hata("Bu paylaşım artık yok.", 404);
 
   const sonYorum = await d

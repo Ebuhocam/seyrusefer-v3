@@ -13,6 +13,8 @@ import {
   SART_KAYNAKLARI,
   NOKTA_DOLUM_SAAT,
   AGAC_TEMEL_ODUL,
+  TARLA_TAZE_KALMA_SAAT,
+  TARLA_SOLMA_UYARI_SAAT,
 } from "./sabitler";
 
 const SAAT_MS = 60 * 60 * 1000;
@@ -21,6 +23,64 @@ const TR_KAYMA_MS = 3 * SAAT_MS;
 
 /** Türkiye saatine (UTC+3) göre gün numarası. "Günde bir" kuralları gece yarısı (TSİ) yenilenir. */
 export const trGunNo = (simdiMs) => Math.floor((simdiMs + TR_KAYMA_MS) / GUN_MS);
+
+/** Türkiye saatine göre hafta numarası; hafta pazartesi 00.00'da başlar (gün 0 = 1 Ocak 1970 perşembe). */
+export const trHaftaNo = (simdiMs) => Math.floor((trGunNo(simdiMs) + 3) / 7);
+
+/**
+ * Tarla parsellerinin ek → büyü → olgun → çürük döngüsü.
+ * sahaDurumu.tarla[id]:  > 0 ekim zamanı · < 0 boş (hasat ya da temizlik sonrası) · yok/0 hiç ekilmemiş (ilk hasat hazır, çürümez)
+ * evre: "bos" | "buyuyor" | "olgun" | "curuk"
+ */
+export function tarlaParselleriDurumu(durum, simdi) {
+  const isci = Math.max(0, Number(durum?.isciler?.erzak ?? 1));
+  const ekimler = durum?.sahaDurumu?.tarla ?? {};
+  const ekimIsciHaritasi = durum?.sahaDurumu?.tarlaIsci ?? {};
+  const buyumeMs = NOKTA_DOLUM_SAAT * SAAT_MS;
+  const tazeMs = TARLA_TAZE_KALMA_SAAT * SAAT_MS;
+  const carpan = (n) => 1 + (Math.max(1, n) - 1) * 0.25;
+
+  return TARLA_PARSELLERI.map((p) => {
+    const kayit = Number(ekimler[p.id] ?? 0);
+    // Şimdi ekilirse yarın ne kadar verir (bugünkü işçi sayısıyla)
+    const ekimMiktari = Math.max(1, Math.round(p.temelMiktar * carpan(isci)));
+    const taban = { ...p, ekimMiktari, kalanDakika: null, curumeDakika: null, oran: 0, ekimZamani: null };
+
+    if (kayit < 0) return { ...taban, evre: "bos", hazir: false, miktar: 0 };
+    if (kayit === 0) {
+      // Köyün ilk hasadı: tarla hazır bekler, çürümez
+      return { ...taban, evre: "olgun", hazir: true, oran: 100, kalanDakika: 0, miktar: Math.max(1, Math.round(p.temelMiktar)) };
+    }
+
+    const gecen = Math.max(0, simdi - kayit);
+    // Verim, ekim anındaki işçi sayısına göredir (sonradan gelen işçi tarladaki ürünü büyütmez)
+    const ekimIsci = Number(ekimIsciHaritasi[p.id] ?? 1) || 1;
+    const miktar = Math.max(1, Math.round(p.temelMiktar * carpan(Math.min(Math.max(1, isci), ekimIsci))));
+    const ortak = { ...taban, ekimZamani: kayit, miktar };
+    if (gecen < buyumeMs) {
+      return {
+        ...ortak,
+        evre: "buyuyor",
+        hazir: false,
+        oran: Math.min(99, Math.floor((gecen / buyumeMs) * 100)),
+        kalanDakika: Math.max(1, Math.ceil((buyumeMs - gecen) / 60000)),
+      };
+    }
+    if (gecen < buyumeMs + tazeMs) {
+      const curumeDakika = Math.max(1, Math.ceil((buyumeMs + tazeMs - gecen) / 60000));
+      return {
+        ...ortak,
+        evre: "olgun",
+        hazir: true,
+        oran: 100,
+        kalanDakika: 0,
+        curumeDakika,
+        soluyor: curumeDakika <= TARLA_SOLMA_UYARI_SAAT * 60,
+      };
+    }
+    return { ...ortak, evre: "curuk", hazir: false, oran: 0, miktar: 0 };
+  });
+}
 
 /**
  * Köy Meydanı'nda günde 1 olay (dava veya yeni insan daveti) yaşanır.
@@ -55,7 +115,8 @@ export function noktaDolumSuresiMs(isciSayisi = 1) {
  * Bir noktayı toplamak diğer noktaları ASLA kilitlemez.
  */
 export function sahaNoktalariDurumu(kaynak, durum, simdi) {
-  const liste = kaynak === "erzak" ? TARLA_PARSELLERI : MADEN_KAYALARI_TANIM;
+  if (kaynak === "erzak") return tarlaParselleriDurumu(durum, simdi);
+  const liste = MADEN_KAYALARI_TANIM;
   const isci = durum?.isciler?.[kaynak] ?? (kaynak === "tas" ? 0 : 1);
   const sureMs = noktaDolumSuresiMs(isci);
   const kayitHaritasi =
@@ -143,7 +204,36 @@ export function biriken(kaynak, sonToplama, simdi, otagSeviye = 1, isciSayisi = 
  * toplanabilir birim sayısını, bir sonraki 1 birime kalan dakikayı ve görsel evresini döner.
  */
 export function dolumBilgisi(kaynak, sonToplama, simdi, otagSeviye = 1, isciSayisi = 1, durum = null) {
-  if (durum && (kaynak === "erzak" || kaynak === "tas")) {
+  if (durum && kaynak === "erzak") {
+    const parseller = tarlaParselleriDurumu(durum, simdi);
+    const say = (e) => parseller.filter((p) => p.evre === e).length;
+    const olgun = parseller.filter((p) => p.evre === "olgun");
+    const buyuyorAdet = say("buyuyor");
+    const bosAdet = say("bos");
+    const curukAdet = say("curuk");
+    const enYakinDakika = parseller
+      .filter((p) => p.evre === "buyuyor")
+      .reduce((min, p) => (min == null || p.kalanDakika < min ? p.kalanDakika : min), null);
+    return {
+      biriken: olgun.reduce((t, p) => t + p.miktar, 0),
+      kapasite: parseller.reduce((t, p) => t + Math.max(p.miktar, p.ekimMiktari), 0) || 15,
+      hazirAdet: olgun.length,
+      toplamAdet: parseller.length,
+      buyuyorAdet,
+      bosAdet,
+      curukAdet,
+      soluyorAdet: olgun.filter((p) => p.soluyor).length,
+      // Tarlada öğrencinin el atması gereken parsel: toplanacak, ekilecek ya da temizlenecek
+      isBekleyenAdet: olgun.length + bosAdet + curukAdet,
+      dolumOrani: Math.round(parseller.reduce((t, p) => t + p.oran, 0) / parseller.length),
+      birimYuzdesi: 0,
+      sonrakiBirimDakika: enYakinDakika,
+      // Haritadaki görsel: hepsi olgunsa dolu, yetişen ya da olgun varsa yarı
+      evre: olgun.length >= parseller.length ? "dolu" : olgun.length + buyuyorAdet > 0 ? "yari" : "bos",
+    };
+  }
+
+  if (durum && kaynak === "tas") {
     const noktalar = sahaNoktalariDurumu(kaynak, durum, simdi);
     const hazirNoktalar = noktalar.filter((n) => n.hazir);
     const toplamHazirMiktar = hazirNoktalar.reduce((t, n) => t + n.miktar, 0);

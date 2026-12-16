@@ -732,6 +732,7 @@ export function UretimSahnesi({ id, oyun }) {
   const { durum } = oyun;
   const acik = kaynakAcikMi(k, durum.level);
   const dBilgi = oyun.dolum(k);
+  const [bilgiAcik, setBilgiAcik] = useState(false);
 
   // Kalıcı işçi görevlendirme hesapları
   const isciler = durum.isciler ?? { erzak: 1, kereste: 1, tas: 0 };
@@ -740,13 +741,7 @@ export function UretimSahnesi({ id, oyun }) {
   const toplamInsan = durum.envanter.insan ?? 5;
   const bostakiInsan = Math.max(0, toplamInsan - toplamAtanan);
   const gunlukHiz = Math.round(saatlikUretim(k, buradakiIsci) * 24);
-
-  const tarlaDurumGorseli =
-    dBilgi.evre === "dolu"
-      ? "/assets/binalar/tarla_dolu.webp"
-      : dBilgi.evre === "yari"
-      ? "/assets/binalar/tarla_yari.webp"
-      : "/assets/binalar/tarla_bos.webp";
+  const madenModu = id === "maden" ? madenOyunModu(oyun.durum, oyun.simdi) : null;
 
   if (!acik) {
     return (
@@ -759,161 +754,91 @@ export function UretimSahnesi({ id, oyun }) {
     );
   }
 
+  const ekipAdi = k === "erzak" ? "🌾 Çiftçiler" : k === "kereste" ? "🌲 Oduncular" : "⛏️ Taş Ustaları";
+  const verimEtiketi =
+    k === "kereste"
+      ? `Günde ${buradakiIsci * 2} keşif seferi`
+      : k === "erzak"
+      ? `3 parsel · hasatta +${dBilgi.kapasite ?? gunlukHiz} 🌾`
+      : `Her dolumda +${dBilgi.kapasite ?? gunlukHiz} ${t.ikon}`;
+  const aciklama =
+    buradakiIsci === 0
+      ? "⚠️ Burada hiç görevli işçi yok! Çalışmayı başlatmak için en az 1 kalıcı işçi görevlendir."
+      : k === "erzak"
+      ? "Tarlada her parsel ayrı çalışır: tohum ek → yaklaşık 20 saatte olgunlaşır → olgunlaştıktan sonra 36 saat (bir buçuk gün) içinde gelip topla, yoksa mahsul çürür! Toplayınca boşalan parsele yeniden tohum ek. Görevlendirilen işçi kalıcıdır; her yeni işçi bir sonraki ekimden itibaren parsel başına %25 daha fazla ürün getirir."
+      : k === "kereste"
+      ? `Görevlendirilen işçi kalıcıdır. Ormandaki her işçi günde 2 keşif seferi kazandırır (${buradakiIsci} × 2 = ${buradakiIsci * 2}). Haritada bir bölgeye dokun: kurumuş ağaç çıkarsa baltayla devir. Vaktin azsa "Hepsini Topla" oduncuları bütün seferlere gönderir.`
+      : madenModu === "yakalama"
+      ? "Taş Ocağı'nda oyun her gün değişir: bugün kancayla Taş Avı günü! Büyük taş çok taş kazandırır ama yavaş çekilir. Yarın yine kazma günü. Görevlendirilen işçi kalıcıdır."
+      : "Taş Ocağı'nda oyun her gün değişir: bugün kayalara dokunup kazmayla parçala ya da hazır kayaları tek tıkla topla. Yarın kancayla Taş Avı günü! Görevlendirilen işçi kalıcıdır; her yeni işçi %25 daha fazla taş getirir.";
+
   return (
-    <div className="flex flex-col gap-4">
-      {/* ÜST PANEL: KALICI İŞÇİ GÖREVLENDİRME VE SAHA DURUM ÖZETİ */}
-      <div className="grid gap-3 md:grid-cols-2">
-        {/* Sol Kutu: Kalıcı İşçi Görevlendirme */}
-        <div className="flex flex-col justify-between rounded-3xl bg-stone-950/90 p-4 ring-1 ring-amber-500/35">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="text-[11px] font-bold text-amber-300">
-                👷 Kalıcı İşçi Görevlendirme
-              </span>
-              <h3 className="text-base font-black text-amber-100">
-                {k === "erzak"
-                  ? "🌾 Tarla Çiftçileri"
-                  : k === "kereste"
-                  ? "🌲 Orman Kâşif & Oduncuları"
-                  : "⛏️ Taş Ocağı Ustaları"}
-              </h3>
-            </div>
-            <span className="rounded-xl bg-emerald-500/20 px-2.5 py-1 text-xs font-black text-emerald-300 ring-1 ring-emerald-500/40">
-              {k === "kereste"
-                ? `Günlük ${buradakiIsci * 2} Keşif Seferi`
-                : `Her dolumda +${dBilgi.kapasite ?? gunlukHiz} ${t.ikon}`}
-            </span>
-          </div>
-
-          <p className="my-2 text-xs leading-relaxed text-amber-200/80">
-            {buradakiIsci === 0
-              ? "⚠️ Burada hiç görevli işçi yok! Üretimi ve saha hazırlığını başlatmak için en az 1 kalıcı işçi görevlendir."
-              : k === "kereste"
-              ? `🔒 Görevlendirilen işçi buradan geri çıkarılamaz. Ormandaki her işçi sana günlük 2 keşif seferi hakkı (${buradakiIsci} × 2 = ${buradakiIsci * 2} hak) kazandırır!`
-              : "🔒 Görevlendirilen işçi buradan geri çıkarılamaz (başka alana kaydırılamaz). Her yeni işçi, bir sonraki ekimden itibaren parsel ve kaya başına %25 daha fazla ürün getirir. (Hazır bekleyen ürün eski verimle toplanır.)"}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-stone-900 p-2.5 ring-1 ring-stone-800">
-            <div className="text-xs">
-              <div className="font-black text-amber-100">Kalıcı Görevli İşçi: {buradakiIsci} 👥</div>
-              <div className="text-[11px] text-amber-300/80">Köyde Boştaki İnsan: {bostakiInsan} 👥</div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span
-                title="Görevlendirilen işçi kalıcıdır, geri çıkarılamaz"
-                className="rounded-xl bg-stone-800 px-2.5 py-1.5 text-xs font-black tabular-nums text-amber-200 ring-1 ring-stone-700"
-              >
-                🔒 {buradakiIsci} Kalıcı İşçi
-              </span>
-              <button
-                type="button"
-                disabled={oyun.bekliyor || bostakiInsan <= 0}
-                onClick={() => oyun.isciAta(k, 1)}
-                className="varak-dugme rounded-xl px-3.5 py-2 text-xs"
-              >
-                + Kalıcı İşçi Ata
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Sağ Kutu: Bağımsız Saha Durumu Özeti */}
-        <div className="flex flex-col justify-between rounded-3xl bg-stone-950/90 p-4 ring-1 ring-amber-500/35">
-          <div className="flex items-center gap-3">
-            {id === "tarla" && (
-              <img
-                src={tarlaDurumGorseli}
-                alt="Tarla Görseli"
-                className="h-16 w-24 shrink-0 rounded-2xl object-cover ring-2 ring-amber-400/60"
-              />
-            )}
-            <div className="flex-1">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-amber-300">
-                  {id === "tarla"
-                    ? "🌱 3 Bağımsız Sebze/Meyve Parseli"
-                    : id === "orman"
-                    ? "🧭 Günlük Orman Keşif Seferleri"
-                    : madenOyunModu(oyun.durum, oyun.simdi) === "yakalama"
-                    ? "🪝 Bugün Taş Avı Günü"
-                    : "⛏️ Bugün Kaya Kırma Günü"}
-                </span>
-                <span className="tabular-nums text-sm font-black text-emerald-300">
-                  {id === "tarla"
-                    ? `${dBilgi.hazirAdet ?? 0}/${dBilgi.toplamAdet ?? 3} Parsel Hazır`
-                    : id === "orman"
-                    ? `${dBilgi.hazirAdet ?? 0}/${dBilgi.toplamAdet ?? 0} Sefer Hakkı`
-                    : `${dBilgi.hazirAdet ?? 0}/${dBilgi.toplamAdet ?? 3} Kaya Hazır`}
-                </span>
-              </div>
-
-              <div className="mt-2 h-3 overflow-hidden rounded-full bg-stone-900 ring-1 ring-stone-800">
-                <div
-                  className={`h-full transition-all ${
-                    dBilgi.dolumOrani >= 100
-                      ? "bg-emerald-400"
-                      : (dBilgi.hazirAdet ?? 0) > 0
-                      ? "bg-amber-400"
-                      : "bg-sky-500"
-                  }`}
-                  style={{ width: `${Math.max(4, dBilgi.dolumOrani ?? 0)}%` }}
-                />
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <p className="flex-1 text-xs leading-relaxed text-amber-200/80">
-                  {id === "tarla"
-                    ? "Her parsel bağımsız çalışır! Tek tek 3D sahnede sulayıp toplayabilir veya hazır parsellerin hepsini tek tıkla hasat edebilirsin."
-                    : id === "orman"
-                    ? "Haritadan keşfedilmemiş bir bölgeye tıkla: şansına kurumuş ağaç çıkarsa 3D baltayla devirip odun kazanırsın!"
-                    : madenOyunModu(oyun.durum, oyun.simdi) === "yakalama"
-                    ? "Taş Ocağı'nda oyun her gün değişir: dün kaya kırdın, bugün kancayla taş avlıyorsun! Büyük taş daha çok taş kazandırır ama yavaş çekilir. Yarın yine kazma günü."
-                    : "Taş Ocağı'nda oyun her gün değişir: bugün 3D kayalara tıklayıp kazmayla parçala ya da hazır kayaları tek tıkla topla. Yarın kancayla Taş Avı günü!"}
-                </p>
-
-                {id !== "orman" &&
-                  (dBilgi.hazirAdet ?? 0) > 0 &&
-                  !(id === "maden" && madenOyunModu(oyun.durum, oyun.simdi) === "yakalama") && (
-                  <button
-                    type="button"
-                    disabled={oyun.bekliyor}
-                    onClick={() => oyun.sahaHepsiniTopla(k)}
-                    className="shrink-0 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-black text-stone-950 shadow ring-1 ring-emerald-200 hover:bg-emerald-400 disabled:opacity-40"
-                  >
-                    {t.ikon} Hepsini Topla (+{dBilgi.biriken ?? 0})
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* THREE.JS 3D ÜRETİM MİNİ OYUN SAHNESİ */}
-      {/* Telefonda oyunun kendisi en üstte; işçi ve saha bilgisi altında kalır */}
-      <div className="order-first [@media(min-width:768px)_and_(min-height:521px)]:order-none">
-        {(id === "tarla" || id === "orman" || id === "maden") && (
-          <div className="tezhip mb-3 rounded-2xl px-4 py-3 text-center">
-            <p className="text-sm font-black text-amber-200">﷽ Besmele berekettir!</p>
-            <p className="mt-0.5 text-xs font-bold text-amber-100">
-              Çalışmaya başlamadan önce besmele çekmeyi unutma: &quot;Bismillahirrahmanirrahim.&quot; Besmeleyle başlanan iş bereketli olur.
-            </p>
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {/* Tek satırlık üst şerit: kalıcı işçiler, besmele hatırlatması, (taş ocağında) Hepsini Topla */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-stone-950/85 px-2.5 py-1.5 ring-1 ring-amber-500/30 sm:gap-2 sm:px-3">
+        <span className="text-xs font-black text-amber-100">{ekipAdi}</span>
+        <span
+          title="Görevlendirilen işçi kalıcıdır, geri çıkarılamaz"
+          className="rounded-lg bg-stone-800 px-2 py-1 text-[11px] font-black tabular-nums text-amber-200 ring-1 ring-stone-700"
+        >
+          🔒 {buradakiIsci} kalıcı işçi
+        </span>
+        <span className="text-[11px] font-bold text-amber-300/80">Boşta: {bostakiInsan} 👥</span>
+        <button
+          type="button"
+          disabled={oyun.bekliyor || bostakiInsan <= 0}
+          onClick={() => oyun.isciAta(k, 1)}
+          className="varak-dugme rounded-xl px-3 py-1.5 text-xs"
+        >
+          + Kalıcı İşçi Ata
+        </button>
+        <span className="hidden rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-black text-emerald-300 ring-1 ring-emerald-500/30 sm:inline">
+          {verimEtiketi}
+        </span>
+        {madenModu && (
+          <span className="rounded-lg bg-stone-800 px-2 py-1 text-[11px] font-black text-amber-200 ring-1 ring-stone-700">
+            {madenModu === "yakalama" ? "🪝 Bugün Taş Avı" : "⛏️ Bugün Kaya Kırma"}
+          </span>
         )}
-        {id === "tarla" &&<TarlaFPS3DSahnesi oyun={oyun} />}
-        {id === "orman" && <OrmanKesifVeKesimSahnesi oyun={oyun} />}
-        {id === "maden" &&
-          (madenOyunModu(oyun.durum, oyun.simdi) === "yakalama" ? (
-            <TasAviOyunu oyun={oyun} />
-          ) : (
-            <TasOcagi3DSahnesi oyun={oyun} />
-          ))}
+        {madenModu === "kirma" && (dBilgi.hazirAdet ?? 0) > 0 && (
+          <button
+            type="button"
+            disabled={oyun.bekliyor}
+            onClick={() => oyun.sahaHepsiniTopla(k)}
+            className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-black text-stone-950 shadow ring-1 ring-emerald-200 hover:bg-emerald-400 disabled:opacity-40"
+          >
+            {t.ikon} Hepsini Topla (+{dBilgi.biriken ?? 0})
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setBilgiAcik((v) => !v)}
+          aria-expanded={bilgiAcik}
+          className="rounded-lg px-2 py-1 text-[11px] font-black text-sky-300 ring-1 ring-sky-400/40 hover:bg-sky-400/10"
+        >
+          {buradakiIsci === 0 ? "⚠️" : "ⓘ"} Nasıl çalışır?
+        </button>
+        <span
+          title="Çalışmaya başlamadan önce besmele çekmeyi unutma: Bismillahirrahmanirrahim. Besmeleyle başlanan iş bereketli olur."
+          className="ml-auto text-[11px] font-black text-amber-200"
+        >
+          ﷽ Besmeleyle başla, iş bereketli olsun!
+        </span>
       </div>
+
+      {(bilgiAcik || buradakiIsci === 0) && (
+        <p className="levha-ac rounded-2xl bg-stone-950/85 px-3 py-2 text-xs leading-relaxed text-amber-100/90 ring-1 ring-amber-500/30">
+          {aciklama}
+        </p>
+      )}
+
+      {/* THREE.JS 3D ÜRETİM MİNİ OYUN SAHNESİ: kalan yüksekliğin tamamını doldurur */}
+      {id === "tarla" && <TarlaFPS3DSahnesi oyun={oyun} />}
+      {id === "orman" && <OrmanKesifVeKesimSahnesi oyun={oyun} />}
+      {id === "maden" && (madenModu === "yakalama" ? <TasAviOyunu oyun={oyun} /> : <TasOcagi3DSahnesi oyun={oyun} />)}
     </div>
   );
 }
-
 
 /** Köy Camii: kubbe, iki minare ve akşam göğü (sade SVG çizim) */
 function CamiCizimi() {

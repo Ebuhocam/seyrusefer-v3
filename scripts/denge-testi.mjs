@@ -56,6 +56,8 @@ function oyna({ devamsizlik = 7, isciKullan = true, tohum = 1, sessiz = true } =
 
     // --- 1) Üretim: hazır her şeyi topla
     dene(E.sahaHepsiniTopla(d, "erzak", simdi));
+    // Tarla: hasattan sonra boşalan (ya da çürüyen) parsellere yeniden tohum ek
+    dene(E.tarlaHepsiniEk(d, simdi));
     // Taş Ocağı: bir gün kırma, ertesi gün Taş Avı (ortalama bir öğrenci hedefin %80'ini tutturur)
     if (K.madenOyunModu(d, simdi) === "yakalama") dene(E.tasAvi(d, 0.9, simdi));
     else dene(E.sahaHepsiniTopla(d, "tas", simdi));
