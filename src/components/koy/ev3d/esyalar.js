@@ -19,17 +19,17 @@ export const PENCERELER = [
   { duvar: "dogu", merkez: -0.9, w: 1.04, alt: 0.96, ust: 2.12 },
 ];
 
-const CEVIZ = 0xa98465;
-const KOYU_CEVIZ = 0x7f604b;
-const MESE = 0xdcbb95;
-const CAM_AGACI = 0xf5dcb4;
-const ALTIN = 0xe0b04a;
-const BAKIR = 0xe39a6a;
+export const CEVIZ = 0xa98465;
+export const KOYU_CEVIZ = 0x7f604b;
+export const MESE = 0xdcbb95;
+export const CAM_AGACI = 0xf5dcb4;
+export const ALTIN = 0xe0b04a;
+export const BAKIR = 0xe39a6a;
 
 const v2 = (liste, b = 1) => liste.map(([a, c]) => new THREE.Vector2(a * b, c * b));
-const torna = (profil, dilim = 18, b = 1) => new THREE.LatheGeometry(v2(profil, b), dilim);
-const yuvarlak = (w, h, d, r = 0.05, s = 2) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const ahsapAyar = (renk = CEVIZ, uv = 0.9) => ({ uv, damar: true, renk });
+export const torna = (profil, dilim = 18, b = 1) => new THREE.LatheGeometry(v2(profil, b), dilim);
+export const yuvarlak = (w, h, d, r = 0.05, s = 2) => new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const ahsapAyar = (renk = CEVIZ, uv = 0.9) => ({ uv, damar: true, renk });
 
 /** Kabarık yastık: ortası dolgun, köşeleri sivri */
 function yastikGeo(w, h, kalin, bolme = 8) {
@@ -47,7 +47,7 @@ function yastikGeo(w, h, kalin, bolme = 8) {
 }
 
 /** İşlemeli yastık: zemin rengi, çerçeve şeridi ve ortada yıldız göbek (köşe renkleriyle) */
-function yastik(T, M, x, y, z, { w = 0.46, h = 0.4, kalin = 0.17, renk = 0x8b2430, islem = null, egim = -0.22, don = 0, yan = 0, malzeme } = {}) {
+export function yastik(T, M, x, y, z, { w = 0.46, h = 0.4, kalin = 0.17, renk = 0x8b2430, islem = null, egim = -0.22, don = 0, yan = 0, malzeme } = {}) {
   const c1 = new THREE.Color(renk);
   const c2 = new THREE.Color(islem ?? renk);
   const g = yastikGeo(w, h, kalin, islem ? 14 : 8);
@@ -70,21 +70,21 @@ function yastik(T, M, x, y, z, { w = 0.46, h = 0.4, kalin = 0.17, renk = 0x8b243
   });
 }
 
-function minder(T, M, x, y, z, w, d, h, renk, malzeme, r = 0.05) {
+export function minder(T, M, x, y, z, w, d, h, renk, malzeme, r = 0.05) {
   T.ekle(malzeme ?? M.kumas, yuvarlak(w, h, d, r, 3), { k: [x, y + h / 2, z], renk });
 }
 
 const testiProfili = [[0, 0], [0.1, 0], [0.17, 0.1], [0.2, 0.24], [0.16, 0.38], [0.08, 0.46], [0.07, 0.53], [0.1, 0.57], [0.08, 0.57], [0, 0.5]];
-const comlekProfili = [[0, 0], [0.12, 0], [0.19, 0.09], [0.2, 0.19], [0.15, 0.27], [0.17, 0.3], [0.14, 0.3], [0, 0.24]];
+export const comlekProfili = [[0, 0], [0.12, 0], [0.19, 0.09], [0.2, 0.19], [0.15, 0.27], [0.17, 0.3], [0.14, 0.3], [0, 0.24]];
 const ibrikProfili = [[0, 0], [0.09, 0], [0.07, 0.03], [0.14, 0.11], [0.15, 0.2], [0.09, 0.31], [0.045, 0.37], [0.04, 0.45], [0.07, 0.49], [0.05, 0.53], [0.015, 0.58], [0, 0.59]];
 
-function testi(T, M, x, y, z, b = 1, renk = 0xb8683a, kulp = true) {
+export function testi(T, M, x, y, z, b = 1, renk = 0xb8683a, kulp = true) {
   T.ekle(M.duz, torna(testiProfili, 16, b), { k: [x, y, z], renk, golge: (px, py) => 0.72 + 0.28 * yumusakAdim(y, y + 0.2 * b, py) });
   if (kulp) T.ekle(M.duz, new THREE.TorusGeometry(0.075 * b, 0.016 * b, 6, 10, Math.PI * 1.1).rotateZ(-Math.PI * 0.55), { k: [x + 0.13 * b, y + 0.44 * b, z], renk });
   T.ekle(M.duz, new THREE.TorusGeometry(0.197 * b, 0.008 * b, 4, 18).rotateX(Math.PI / 2), { k: [x, y + 0.27 * b, z], renk: 0xf0dcb8 });
 }
 
-function ibrik(T, M, x, y, z, b = 1, malzeme = M.bakir, renk = BAKIR, don = 0) {
+export function ibrik(T, M, x, y, z, b = 1, malzeme = M.bakir, renk = BAKIR, don = 0) {
   T.ekle(malzeme, torna(ibrikProfili, 16, b), { k: [x, y, z], renk });
   const c = Math.cos(don);
   const s = Math.sin(don);
@@ -95,12 +95,12 @@ function ibrik(T, M, x, y, z, b = 1, malzeme = M.bakir, renk = BAKIR, don = 0) {
   T.ekle(malzeme, new THREE.TubeGeometry(kulp, 8, 0.013 * b, 6), { renk });
 }
 
-function siniGeo(r) {
+export function siniGeo(r) {
   return torna([[0, 0], [r * 0.88, 0], [r, 0.035], [r * 0.97, 0.042], [r * 0.86, 0.014], [0, 0.014]], 28);
 }
 
 /** Yatık ya da dik kitap: kapak, sayfa ağzı */
-function kitap(T, M, x, y, z, w, h, d, renk, { don = 0, yatik = false } = {}) {
+export function kitap(T, M, x, y, z, w, h, d, renk, { don = 0, yatik = false } = {}) {
   const k = [x, y, z];
   const t = 0.012;
   const ek = { k, d: [0, don, 0] };
@@ -150,14 +150,14 @@ function perdeKanadiGeo(en, boy, { kat = 5, genlik = 0.035, topla = 0, bagY = 0.
 }
 
 /** Pencerenin önüne yerel eksen kurar: x pencere boyunca, +z odanın içine */
-function pencereyeYerles(T, p) {
-  if (p.duvar === "kuzey") T.yerles(p.merkez, 0, -ODA.z, 0);
-  else T.yerles(ODA.x, 0, p.merkez, -Math.PI / 2);
+function pencereyeYerles(T, p, oda) {
+  if (p.duvar === "kuzey") T.yerles(p.merkez, 0, -oda.z, 0);
+  else T.yerles(oda.x, 0, p.merkez, -Math.PI / 2);
 }
 
 // ---------- HALI ----------
-function haliSer(T, M, malzeme, en, boy, sacak = 0xeadfc4) {
-  T.yerles(0, 0, 0, 0);
+export function haliSer(T, M, malzeme, en, boy, sacak = 0xeadfc4, [hx, hz] = [0, 0]) {
+  T.yerles(hx, 0, hz, 0);
   const g = new THREE.PlaneGeometry(en, boy, 24, 16).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -293,7 +293,7 @@ const SEDIRLER = [
 
 // ---------- OCAK (kuzey duvarının ortası; yerel +z = odanın içi) ----------
 /** Ocak ağzı: taban, isli iç yüzey, odunlar, köz ve alev */
-function atesKur(T, M, ek, { en = 0.74, boy = 0.8, on = 0.62 }) {
+export function atesKur(T, M, ek, { en = 0.74, boy = 0.8, on = 0.62, x: ox = 0 }) {
   const is = (x, y, z) => 0.35 + 0.5 * yumusakAdim(0.25, on, z) + 0.15 * (1 - yumusakAdim(0, boy, y));
   T.kutu(M.tas, en, boy + 0.1, 0.03, { k: [0, boy / 2, 0.06], uv: 1.1, renk: 0x54463c, golge: is });
   for (const s of [-1, 1]) T.kutu(M.tas, 0.03, boy + 0.1, on - 0.09, { k: [s * (en / 2 + 0.01), boy / 2, (on - 0.09) / 2], uv: 1.1, renk: 0x6b5a4c, golge: is }, 3);
@@ -310,11 +310,11 @@ function atesKur(T, M, ek, { en = 0.74, boy = 0.8, on = 0.62 }) {
     const g = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0).rotateY(a);
     T.ekle(M.alev, g, { k: [0, 0.13, z] });
   }
-  ek.isik(0, 0.5, -ODA.z + 0.62, 0xff8a3c, 5.2, true);
+  ek.isik(ox, 0.5, -ek.oda.z + 0.62, 0xff8a3c, 5.2);
 }
 
 /** Ortası kemerli ya da düz açıklıklı ön yüz levhası */
-function ocakYuzu(w, h, en, boy, kalin, kemerli) {
+export function ocakYuzu(w, h, en, boy, kalin, kemerli) {
   const s = new THREE.Shape().moveTo(-w / 2, 0).lineTo(w / 2, 0).lineTo(w / 2, h).lineTo(-w / 2, h).closePath();
   const d = new THREE.Path();
   if (kemerli) sivriKemer(d, en, boy, 0.001);
@@ -446,9 +446,9 @@ const OCAKLAR = [
 ];
 
 // ---------- PERDE (üç pencerenin hepsine) ----------
-function perdeTak(T, M, malzeme, { renk = 0xffffff, uv = null, topla = 0.3, bag = null, korniz = CEVIZ, genlik = 0.032, boyEk = 0.34, kapak = false }) {
-  for (const p of PENCERELER) {
-    pencereyeYerles(T, p);
+export function perdeTak(T, M, malzeme, { renk = 0xffffff, uv = null, topla = 0.3, bag = null, korniz = CEVIZ, genlik = 0.032, boyEk = 0.34, kapak = false, oda = ODA, pencereler = PENCERELER }) {
+  for (const p of pencereler) {
+    pencereyeYerles(T, p, oda);
     const yari = p.w / 2 + 0.24;
     const ust = p.ust + 0.17;
     const boy = ust - p.alt + boyEk;
@@ -504,13 +504,13 @@ const PERDELER = [
 
 // ---------- KANDİL (tavandan sarkar) ----------
 const KANDIL_Z = 0.1;
-function zincir(T, M, x, y0, y1, z, renk = 0x5a5450, malzeme = M.demir) {
+export function zincir(T, M, x, y0, y1, z, renk = 0x5a5450, malzeme = M.demir) {
   T.boru(malzeme, [x, y0, z], [x, y1, z], 0.007, { renk }, 5);
   const n = Math.floor(Math.abs(y1 - y0) / 0.06);
   for (let i = 1; i < n; i++) T.ekle(malzeme, new THREE.TorusGeometry(0.014, 0.004, 4, 8).rotateY((i % 2) * 1.57), { k: [x, Math.min(y0, y1) + i * 0.06, z], renk });
 }
 
-function fenerGovdesi(T, M, x, y, z, b, malzeme, renk, kenar) {
+export function fenerGovdesi(T, M, x, y, z, b, malzeme, renk, kenar) {
   const cam = new THREE.CylinderGeometry(0.105 * b, 0.105 * b, 0.24 * b, kenar, 1, true);
   T.ekle(M.cam, cam, { k: [x, y, z], renk: 0xfff0cc });
   T.ekle(M.fener, new THREE.SphereGeometry(0.026 * b, 10, 8).scale(1, 1.9, 1), { k: [x, y - 0.02 * b, z], renk: 0xffd690 });
@@ -525,7 +525,7 @@ function fenerGovdesi(T, M, x, y, z, b, malzeme, renk, kenar) {
   T.ekle(malzeme, new THREE.TorusGeometry(0.03 * b, 0.007 * b, 5, 12), { k: [x, y + 0.3 * b, z], renk });
 }
 
-function camKandil(T, M, x, y, z, b, malzeme) {
+export function camKandil(T, M, x, y, z, b, malzeme) {
   // Camî kandili biçimi: geniş ağız, dar boyun, yuvarlak karın
   T.ekle(malzeme, torna([[0.02, -0.15], [0.05, -0.145], [0.1, -0.1], [0.125, -0.02], [0.105, 0.05], [0.07, 0.085], [0.075, 0.1], [0.115, 0.17]], 18, b), { k: [x, y, z] });
   T.ekle(M.pirinc, new THREE.TorusGeometry(0.115 * b, 0.007 * b, 5, 20).rotateX(Math.PI / 2), { k: [x, y + 0.17 * b, z], renk: ALTIN });
@@ -588,7 +588,7 @@ const KANDILLER = [
 ];
 
 // ---------- SOFRA (halının ortası) ----------
-function cayBardagi(T, M, x, y, z) {
+export function cayBardagi(T, M, x, y, z) {
   T.ekle(M.duz, new THREE.CylinderGeometry(0.05, 0.045, 0.01, 14), { k: [x, y + 0.005, z], renk: 0xf6efe0 });
   T.ekle(M.duz, torna([[0, 0], [0.022, 0], [0.026, 0.02], [0.019, 0.04], [0.027, 0.075], [0, 0.07]], 12), { k: [x, y + 0.01, z], renk: 0xa83a12 });
 }
@@ -755,13 +755,13 @@ function hokka(T, M, x, y, z) {
   T.ekle(M.bez, new THREE.ShapeGeometry(tuy, 8), { k: [x, y + 0.03, z], d: [0.2, 0.5, -0.35], renk: 0xfbf6ea });
 }
 
-function masaKandili(T, M, x, y, z) {
+export function masaKandili(T, M, x, y, z) {
   T.ekle(M.pirinc, torna([[0, 0], [0.06, 0], [0.055, 0.015], [0.02, 0.03], [0.02, 0.06], [0.055, 0.085], [0.055, 0.12], [0.02, 0.135], [0, 0.135]], 16), { k: [x, y, z], renk: ALTIN });
   T.ekle(M.cam, torna([[0.025, 0], [0.045, 0.05], [0.025, 0.12], [0.022, 0.17]], 14), { k: [x, y + 0.135, z], renk: 0xfff0d0 });
   T.ekle(M.fener, new THREE.SphereGeometry(0.014, 8, 6).scale(1, 2.1, 1), { k: [x, y + 0.175, z], renk: 0xffd690 });
 }
 
-function sandalye(T, M, x, z, renk, minderRenk, arkalik) {
+export function sandalye(T, M, x, z, renk, minderRenk, arkalik) {
   const h = 0.44;
   T.ekle(M.ahsap, yuvarlak(0.42, 0.04, 0.4, 0.012), { k: [x, h, z], ...ahsapAyar(renk) });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -997,7 +997,7 @@ const DUVAR_SUSLERI = [
 // ---------- PENCERE KÖŞESİ (kuzeydoğu) ----------
 const KOSE = [2.3, -2.3];
 
-function sardunya(T, M, x, z, b, tohum, cicekRenk) {
+export function sardunya(T, M, x, z, b, tohum, cicekRenk) {
   const r = tohumluRastgele(tohum);
   T.ekle(M.duz, torna([[0, 0], [0.12, 0], [0.165, 0.24], [0.18, 0.24], [0.18, 0.29], [0.155, 0.29], [0.15, 0.25], [0, 0.25]], 18, b), { k: [x, 0, z], renk: 0xc06a40 });
   T.ekle(M.duz, new THREE.CircleGeometry(0.15 * b, 14).rotateX(-Math.PI / 2), { k: [x, 0.255 * b, z], renk: 0x4a3222 });
@@ -1195,11 +1195,11 @@ export const YER_3B = {
   sedir: { bak: [0.35, 1.45, 0.75, -2.7, 0.62, -0.75], dokun: [[-2.8, 0.55, -0.45], [0.8, 1.0, 3.1]], yanina: [-1.55, 0.35], etiket: [-2.8, 1.32, -0.45] },
   ocak: { bak: [0, 1.4, 0.85, 0, 1.2, -2.5], dokun: [[0, 1.2, -2.4], [1.6, 2.4, 0.8]], yanina: [0, -1.25] },
   perde: { bak: [0.0, 1.5, 0.35, 1.95, 1.5, -2.7] },
-  kandil: { bak: [0.35, 1.3, 1.9, 0, 2.12, 0.1], dokun: [[0, 2.2, 0.1], [1.0, 0.7, 1.0]] },
+  kandil: { asili: true, bak: [0.35, 1.3, 1.9, 0, 2.12, 0.1], dokun: [[0, 2.2, 0.1], [1.0, 0.7, 1.0]] },
   sofra: { bak: [0.75, 1.42, 1.75, 0, 0.32, 0.0], dokun: [[0, 0.32, 0.05], [1.1, 0.7, 1.1]], yanina: [0.15, 1.2], etiket: [0, 0.98, 0.05] },
   masa: { bak: [0.95, 1.5, 0.25, 2.85, 0.72, -0.95], dokun: [[2.75, 0.6, -0.9], [0.95, 1.1, 1.5]], yanina: [1.6, -0.35], etiket: [2.75, 1.42, -0.9] },
-  raf: { bak: [0.8, 1.45, 1.2, 3.1, 1.3, 1.34], dokun: [[3.05, 1.3, 1.34], [0.35, 1.9, 1.5]], yanina: [2.1, 1.34] },
-  duvar: { bak: [-0.5, 1.5, -0.35, -3.2, 1.72, -0.45], dokun: [[-3.15, 1.8, -0.45], [0.12, 1.1, 1.9]] },
+  raf: { asili: true, bak: [0.8, 1.45, 1.2, 3.1, 1.3, 1.34], dokun: [[3.05, 1.3, 1.34], [0.35, 1.9, 1.5]], yanina: [2.1, 1.34] },
+  duvar: { asili: true, bak: [-0.5, 1.5, -0.35, -3.2, 1.72, -0.45], dokun: [[-3.15, 1.8, -0.45], [0.12, 1.1, 1.9]] },
   kose: { bak: [1.2, 1.3, -0.95, 2.35, 0.36, -2.35], dokun: [[2.35, 0.4, -2.3], [1.1, 0.9, 0.95]], yanina: [1.6, -1.5] },
   boya: { bak: [1.7, 1.5, 1.75, -2.6, 1.75, -1.7] },
 };

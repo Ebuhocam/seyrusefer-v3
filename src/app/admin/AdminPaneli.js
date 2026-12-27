@@ -3,6 +3,7 @@ import { youtubeKimligi } from "@/components/koy/YoutubeOynatici";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import BildirimGonder from "./BildirimGonder";
+import DuyuruYonetimi from "./DuyuruYonetimi";
 import SinifDurumu from "./SinifDurumu";
 import { BINALAR, KAYNAKLAR } from "@/lib/oyun/sabitler";
 import { GOREV_TURLERI } from "@/lib/oyun/gorevler";
@@ -188,6 +189,7 @@ export default function AdminPaneli() {
             { kod: "levellar", ad: "📜 Level & Görev Tasarım Merkezi (1-10)" },
             { kod: "binalar", ad: "🏛️ Binalar, Ozan Dede & Haberci" },
             { kod: "moderasyon", ad: `🚩 Çınar Altı Moderasyon${veri.moderasyon.filter((m) => m.bekleyen > 0).length ? ` (${veri.moderasyon.filter((m) => m.bekleyen > 0).length})` : ""}` },
+            { kod: "duyuru", ad: "📢 Duyuru Panosu" },
             { kod: "bildirim", ad: "🔔 Bildirim Gönder" },
             { kod: "kullanicilar", ad: `👥 Öğrenciler & Roller (${veri.kullanicilar.length})` },
           ].map((s) => (
@@ -1044,6 +1046,9 @@ export default function AdminPaneli() {
             karar={(paylasimId, karar, mesaj) => gonder({ islem: "moderasyon", paylasimId, karar }, mesaj)}
           />
         )}
+
+        {/* SEKME: DUYURU PANOSU */}
+        {anaSekme === "duyuru" && <DuyuruYonetimi />}
 
         {/* SEKME: BİLDİRİM GÖNDER */}
         {anaSekme === "bildirim" && <BildirimGonder />}

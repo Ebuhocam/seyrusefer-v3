@@ -1,6 +1,6 @@
 # Seyrüsefer v3 — Devam Notu (Handoff)
 
-Son güncelleme: 27 Aralık 2026
+Son güncelleme: 28 Aralık 2026
 
 Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe konuşur; değişiklikleri sade Türkçeyle, ne işe yaradığını anlatarak açıkla. Komutları mümkünse sen çalıştır, onun yazması gerekiyorsa tam komutu ver.
 
@@ -138,4 +138,17 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - **Denge:** `npm run denge`e her şeyini eşyaya harcayan iki öğrenci eklendi: düzenli öğrenci 59 → 67 gün, işçi kullanmayan 130 → 149 gün; tıkanma yok.
 - **Besmele levhası** (`public/assets/dokular/besmele.webp`) Windows'un Arabic Typesetting yazı tipindeki ﷽ işaretinden üretildi; Hoca'nın gözüyle de kontrol edilmeli.
 - **Yayın:** Hoca'nın onayıyla 27 Aralık'ta `master` dalına gönderildi (veritabanı geçişi yok). Sorun çıkarsa bir önceki canlı sürüm: `14cdbee`.
-- **Sıradaki:** Komşu evleri aynı sisteme geçecek (Hoca başla deyince). Her adım önce Hoca'ya gösterilir, onaysız yayınlanmaz.
+- Her adım önce Hoca'ya gösterilir, onaysız yayınlanmaz.
+
+## 28 Aralık 2026 — Komşu evleri 3B oldu, Duyuru Panosu geldi
+- **Ne değişti:** Köy Evi 1–5 → "Komşuyu Ziyaret Et" artık öğrencinin gözünden gezilen 3 oda (yatak odası, mutfak, banyo). Odalar arasında üstteki düğmelerle ya da iç kapıya yürüyerek geçilir. Her oda 4 hâl alır (seviye 0–3); odadaki bütün parçalar seviyeyle birlikte değişir. Tuvalet her seviyede kapısı kapalı bir bölmedir.
+- **✨ Odayı Güzelleştir:** "Şimdi / 👀 Güzelleşince" bedava önizleme, "Güzelleştir" ile ödeme. **Kurallar, bedeller, huzur ve kayıt aynı** (`KOMSU_ODALARI`, `komsuEviGuzellestir`, `komsu_ev1..5`); sunucu tarafına dokunulmadı, veritabanı geçişi yok.
+- **Her evin kendi renkleri ve ev sahibinin köşesi var** (yatak odasında, dokununca kısa bir söz): Hasan Amca harman, Ayşe Teyze dokuma tezgâhı, Demirci Ali örs, Fatma Nine dönen çıkrık, Çoban Yusuf kepenek ve kuzu. Sözler `ev3d/komsu.js` → `EVLER[..].soz`.
+- **Dosyalar:** `KomsuEviTasarim.js` (ekran), `KomsuOdaPaneli.js` (alt panel), `KomsuEviCizimi.js` (3B açılmayan cihaz için eski çizim), `ev3d/komsu.js` (evler, köşeler, `komsuOdasi`), `komsuYatak.js`, `komsuMutfak.js`, `komsuBanyo.js`, `komsuOrtak.js`. Oda motoru artık bir **oda tanımı** alır (`EvOdasi3D` → `tanim`); Kendi Evim'in tanımı `ev3d/kendiEv.js`.
+- **Donma bulundu ve düzeltildi (canlıdaki Kendi Evim'de de vardı):** eşya değişince ekran kartı programları baştan derleniyor, oyun Hoca'nın bilgisayarında 2,9 sn, telefon ayarında 0,34 sn donuyordu. Çözüm `ev3d/cizici.js`: tek çizici bütün malzeme çeşitlerini perde kapalıyken ısıtır, odadan odaya devredilir, evden çıkınca 5 sn sonra bırakılır. Sonuç: eşya/seviye değişiminde en uzun kare genelde 0,03–0,2 sn (denemelerde bir kez 3 sn'lik takılma görüldü, tekrarlanmadı).
+- **Yeni malzeme eklerken:** renk/doku farkı serbest; yeni bir ÇEŞİT (saydam, çift yüzlü, delikli gibi yeni birleşim) eklenirse `malzemeler.js` → `malzemeCesitleri` listesine de eklenmeli, yoksa donma geri gelir. Odadaki ışık sayısı da değişmemeli.
+- **Ölçüm (Hoca'nın bilgisayarı, telefon taklit edilerek):** en dolu oda 39–46 çizim emri, 30–51 bin üçgen; ekran akışı 1,5–5 ms. İlk giriş 2,2–4,2 sn (zayıf telefon ayarında ~1 sn), sonraki oda geçişleri 0,1–0,5 sn. **Gerçek telefonda ölçülmedi.**
+- **Denendi:** 5 ev × 3 oda × 4 seviyede yol testi (680 yol, takılma yok), gerçek dokunma/klavye (telefon + bilgisayar), yan tutulan telefon, zayıf telefon ayarı, 3B'siz cihaz, gir-çık, Kendi Evim baştan. Denge testi değişmedi.
+- **📢 Duyuru Panosu:** haritanın sağ altındaki 📢 düğmesi (`DuyuruPanosu.js`). Yeni duyuru varsa pano oyuna girişte bir kez kendiliğinden açılır (cihazda hesap başına hatırlanır; ilk tanıtım turunda açılmaz). Hoca **Yönetim → 📢 Duyuru Panosu** sekmesinden yazar, düzeltir, siler (`/api/admin/duyuru`, `oyun_ayarlari` tablosunda `duyurular` satırı; veritabanı geçişi yok).
+- **Her yeni sürümde:** `src/lib/duyurular.js` → `GUNCELLEME_DUYURULARI` listesinin en üstüne yeni duyuru eklenir (id bir daha değişmez).
+- **Yayın:** Hoca'nın onayıyla 28 Aralık'ta `master` dalına gönderildi. Sorun çıkarsa bir önceki canlı sürüm: `aff996b`.

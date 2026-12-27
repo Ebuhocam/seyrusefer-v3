@@ -20,6 +20,7 @@ import Panel from "./Panel";
 import GelistiriciPaneli from "./GelistiriciPaneli";
 import RehberKarakter, { REHBER_ADIMLARI, ilkEksikRehberAdimi } from "./RehberKarakter";
 import CanliKoySahnesi, { canliEfektleriBeklet } from "./CanliKoySahnesi";
+import DuyuruPanosu, { useDuyurular } from "./DuyuruPanosu";
 
 const HARITA_ORAN = 1710 / 920;
 const ZOOM_ENCOK = 2.2;
@@ -211,6 +212,11 @@ export default function KoyHaritasi({ baslangic }) {
       ? aktifRehberAdimi?.hedefler ?? []
       : [];
   const ilkRehberHedefi = rehberKameraHedefleri[0] ?? null;
+  // Duyuru Panosu: ilk tanıtım turundaki öğrencinin önünü kesmez, köy görünürken bir kez kendiliğinden açılır
+  const duyuru = useDuyurular({
+    kullaniciId: oyun.kullanici?.id,
+    uygun: oyun.hazir && !secim && !(rehberAcik && aktifRehberAdimi?.bolum === "tanitim"),
+  });
 
   // ---- YAKINLAŞTIRMA: harita kutusunun gerçek boyutu değişir, kaydırma alanı onunla büyür/küçülür ----
   useEffect(() => {
@@ -1153,8 +1159,22 @@ export default function KoyHaritasi({ baslangic }) {
       <div
         className="fixed right-2 bottom-2 z-[240] flex flex-col items-end gap-1.5 sm:right-3 sm:bottom-3"
         role="group"
-        aria-label="Harita yakınlaştırma"
+        aria-label="Duyurular ve harita yakınlaştırma"
       >
+        <button
+          type="button"
+          onClick={duyuru.ac}
+          title="Duyuru Panosu"
+          aria-label={duyuru.yeniSayisi > 0 ? `Duyuru Panosu, ${duyuru.yeniSayisi} yeni duyuru` : "Duyuru Panosu"}
+          className="ust-levha relative grid h-11 w-11 place-items-center rounded-2xl text-xl leading-none"
+        >
+          <span aria-hidden="true">📢</span>
+          {duyuru.yeniSayisi > 0 && (
+            <span className="absolute -top-1.5 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-xs font-black text-white ring-2 ring-white">
+              {duyuru.yeniSayisi}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           onClick={() => zoomRef.current.merkez?.(1.35)}
@@ -1199,6 +1219,8 @@ export default function KoyHaritasi({ baslangic }) {
           <span>{oyun.mesaj.metin}</span>
         </div>
       )}
+
+      {duyuru.acik && <DuyuruPanosu duyurular={duyuru.duyurular} vurgulu={duyuru.vurgulu} kapat={duyuru.kapat} />}
 
       <Kutlama oyun={oyun} />
 

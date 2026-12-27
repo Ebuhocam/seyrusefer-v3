@@ -554,6 +554,7 @@ function alevMalzemesi(zaman) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true, // toplanan ışıkta ön/arka sırası fark etmez: iki kez çizilmesin
     blending: THREE.AdditiveBlending,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
@@ -575,6 +576,44 @@ function alevMalzemesi(zaman) {
         #include <colorspace_fragment>
       }`,
   });
+}
+
+/**
+ * Odaya sonradan girebilecek malzeme çeşitlerinin küçük örnekleri. Ekran kartı her çeşidi ilk
+ * görüşünde derler ve o sırada oyun donar (bilgisayarda 1-3 sn); oda.js bunları açılışta,
+ * arka planda derletir. Aşağıya yeni bir ÇEŞİT (yeni ışık/saydamlık/kabartma birleşimi) eklenirse
+ * buraya da eklenmeli; renk, doku ve parlaklık farkı yeni çeşit sayılmaz.
+ */
+export function malzemeCesitleri(profilAd, zaman) {
+  const hafif = profilAd === "dusuk";
+  const yap = malzemeYapici(hafif);
+  const nokta = (r, g, b) => {
+    const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  };
+  const map = nokta(255, 255, 255);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const normalMap = hafif ? null : nokta(128, 128, 255);
+  const cift = { side: THREE.DoubleSide };
+  const basit = (ayar) => new THREE.MeshBasicMaterial({ transparent: true, ...ayar });
+  return [
+    basit({}), // dokunulan yeri gösteren halka
+    yap({}),
+    yap({ map }),
+    yap(cift),
+    yap({ map, ...cift }),
+    yap({ transparent: true, opacity: 0.5 }),
+    yap({ map, normalMap }),
+    yap({ map, alphaTest: 0.4, ...cift }),
+    yap({ map, emissive: 0xffffff, emissiveMap: map }),
+    basit({ transparent: false, vertexColors: true }),
+    basit({ vertexColors: true, blending: THREE.AdditiveBlending }),
+    basit({ map, vertexColors: true }),
+    basit({ map, vertexColors: true, ...cift, forceSinglePass: true, blending: THREE.AdditiveBlending }),
+    basit({ map, vertexColors: true, transparent: false, side: THREE.BackSide }),
+    alevMalzemesi(zaman),
+  ];
 }
 
 export function odaMalzemeleri({ dokular, profilAd, zaman }) {
@@ -610,15 +649,20 @@ export function odaMalzemeleri({ dokular, profilAd, zaman }) {
     basma: () => yap({ map: E(basmaDokusu()), roughness: 1, ...cift }),
     sedef: () => yap({ map: E(sedefDokusu()), roughness: 0.25 }),
     kalemIsi: () => yap({ map: E(kalemIsiDokusu()), roughness: 0.9 }),
+    karo: () => yap({ map: E(karoDokusu()), roughness: 0.22 }),
+    dantel: () => yap({ map: E(dantelDokusu()), alphaTest: 0.45, roughness: 1, ...cift }),
+    ayna: () => yap({ roughness: 0.05, metalness: hafif ? 0 : 1 }),
+    su: () => yap({ roughness: 0.04, transparent: true, opacity: 0.78, depthWrite: false }),
     ciniPano: () => yap({ map: E(ciniPanoDokusu()), roughness: 0.18 }),
     levha: () => yap({ map: dokular.al("besmele", "#123a2c", { kabartmaVar: false }).map, roughness: 0.4 }),
     mozaikMavi: () => mozaik(["#1b6fd0", "#19a7c9", "#e8f4ff", "#1747a0"]),
     mozaikKirmizi: () => mozaik(["#d8362b", "#f2a12e", "#ffe08a", "#a81f3a"]),
     mozaikYesil: () => mozaik(["#1f9a62", "#8fc940", "#f7e27a", "#157a7a"]),
+    yabanOt: () => yap({ map: E(otDokusu(false)), alphaTest: 0.4, roughness: 1, ...cift }),
     ot: () => yap({ map: E(otDokusu(true)), alphaTest: 0.4, roughness: 1, ...cift }),
     alev: () => alevMalzemesi(zaman),
     golge: () => new THREE.MeshBasicMaterial({ map: E(temasGolgeDokusu()), transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2 }),
-    huzme: () => new THREE.MeshBasicMaterial({ map: E(huzmeDokusu()), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.085, vertexColors: true, ...cift }),
+    huzme: () => new THREE.MeshBasicMaterial({ map: E(huzmeDokusu()), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.085, vertexColors: true, forceSinglePass: true, ...cift }),
     leke: () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0x5e4a2c, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3 }),
     manzara: () => new THREE.MeshBasicMaterial({ map: E(manzaraDokusu()), side: THREE.BackSide, vertexColors: true, color: new THREE.Color(1.35, 1.35, 1.3) }),
   };
@@ -635,13 +679,102 @@ export function odaMalzemeleri({ dokular, profilAd, zaman }) {
         if (!hazir[ad]) {
           hazir[ad] = tarif();
           hazir[ad].name = ad;
-          if (["golge", "huzme", "leke", "alev", "manzara", "cam"].includes(ad)) hazir[ad].userData.golgeAtmaz = true;
+          if (["golge", "huzme", "leke", "alev", "manzara", "cam", "su"].includes(ad)) hazir[ad].userData.golgeAtmaz = true;
         }
         return hazir[ad];
       },
     });
   }
   return M;
+}
+
+/** Kütahya işi duvar karosu: krem zemin, kobalt baklava, ortada yıldız göbek (dört karo) */
+function karoDokusu() {
+  const [c, ctx] = tuvalYap(256, 256);
+  for (let k = 0; k < 4; k++) {
+    const x = (k % 2) * 128 + 64;
+    const y = Math.floor(k / 2) * 128 + 64;
+    ctx.fillStyle = k === 0 || k === 3 ? "#f8f3e6" : "#f4eedd";
+    ctx.fillRect(x - 64, y - 64, 128, 128);
+    const baklava = (r, renk) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.quadraticCurveTo(x + r * 0.42, y - r * 0.42, x + r, y);
+      ctx.quadraticCurveTo(x + r * 0.42, y + r * 0.42, x, y + r);
+      ctx.quadraticCurveTo(x - r * 0.42, y + r * 0.42, x - r, y);
+      ctx.quadraticCurveTo(x - r * 0.42, y - r * 0.42, x, y - r);
+      ctx.fillStyle = renk;
+      ctx.fill();
+    };
+    baklava(60, "#2a5fa8");
+    baklava(51, "#f8f3e6");
+    baklava(38, "#2f93a8");
+    yildizYolu(ctx, x, y, 19);
+    ctx.fillStyle = "#f8f3e6";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, 7);
+    ctx.fillStyle = "#c2452f";
+    ctx.fill();
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(x + sx * 64, y + sy * 64, 21, 0, 7);
+      ctx.fillStyle = "#2a5fa8";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + sx * 64, y + sy * 64, 12, 0, 7);
+      ctx.fillStyle = "#e9c25c";
+      ctx.fill();
+    }
+  }
+  // Derz
+  ctx.strokeStyle = "rgba(150,140,120,.85)";
+  ctx.lineWidth = 3;
+  for (const n of [0, 128, 256]) {
+    ctx.beginPath();
+    ctx.moveTo(n, 0);
+    ctx.lineTo(n, 256);
+    ctx.moveTo(0, n);
+    ctx.lineTo(256, n);
+    ctx.stroke();
+  }
+  return tuvalDokusu(c, { tekrar: true });
+}
+
+/** El işi dantel: beyaz iplik, arası boş (yatak örtüsü, dolap örtüsü) */
+function dantelDokusu() {
+  const [c, ctx] = tuvalYap(256, 256);
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.strokeStyle = "#fffaf0";
+  ctx.fillStyle = "#fffaf0";
+  for (const [x, y] of [[64, 64], [192, 64], [64, 192], [192, 192]]) {
+    ctx.lineWidth = 8;
+    for (const r of [56, 34]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 7);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, 15, 0, 7);
+    ctx.fill();
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+      ctx.lineTo(x + Math.cos(a) * 58, y + Math.sin(a) * 58);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a + 0.39) * 45, y + Math.sin(a + 0.39) * 45, 7, 0, 7);
+      ctx.fill();
+    }
+  }
+  for (const x of [0, 128, 256]) for (const y of [0, 128, 256]) {
+    ctx.beginPath();
+    ctx.arc(x, y, 24, 0, 7);
+    ctx.fill();
+  }
+  return tuvalDokusu(c, { tekrar: true });
 }
 
 /** Mermer: süt beyazı üstünde ince gri ve altın damarlar */

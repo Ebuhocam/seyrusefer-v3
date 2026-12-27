@@ -2,23 +2,16 @@ import * as THREE from "three";
 import { Toplayici, tohumluRastgele, tuvalYap, yumusakAdim } from "../meydan3d/araclar";
 import { dokuKutuphanesi } from "../meydan3d/malzemeler";
 import { odaMalzemeleri } from "./malzemeler";
-import { BOYALAR, ESYA_YAPICILARI, ODA, PENCERELER, YER_3B } from "./esyalar";
 
 // =============================================================
-// Kendi Evim — odanın kendisi: duvar, pencere, tavan, kapı, ışık
-// Eşyalar ayrı ayrı kurulur; öğrenci birini değiştirince yalnız o parça yenilenir.
+// 3B oda kurucu: duvar, pencere, tavan, kapı, ışık (Kendi Evim ve komşu evleri ortak kullanır)
+// Hangi oda olduğunu "tanim" söyler: kendiEv.js ya da komsu.js.
+// Eşyalar ayrı ayrı kurulur; biri değişince yalnız o parça yenilenir.
 // =============================================================
 
 /** Güneşin geldiği yön: kuzeydoğudan alçak sabah ışığı, pencere izleri halıya düşer */
 const GUNES = new THREE.Vector3(6, 5, -4).normalize();
 const DUVAR_KALIN = 0.26;
-const YUKLUK = { z: 2.05, w: 1.4, d: 0.46, h: 2.25 };
-const KAPI = { x: 0.95, w: 0.94, h: 2.04 };
-
-const SABIT_ENGELLER = [
-  [-ODA.x, YUKLUK.z - YUKLUK.w / 2, -ODA.x + YUKLUK.d, YUKLUK.z + YUKLUK.w / 2],
-  [2.44, 2.2, 3.2, 2.8],
-];
 
 const kesimler = (a, b, ara, zorunlu) => {
   const n = Math.max(1, Math.round((b - a) / ara));
@@ -27,17 +20,17 @@ const kesimler = (a, b, ara, zorunlu) => {
   return [...new Set(s.map((x) => +x.toFixed(4)))].sort((p, q) => p - q);
 };
 
-/** Pencere boşlukları açılmış duvar; sık köşeler, köşe karartmasını taşır */
-function duvarGeo(en, delikler) {
+/** Pencere boşlukları açılmış duvar ya da duvar kaplaması (y0..y1); sık köşeler, köşe karartmasını taşır */
+export function duvarGeo(en, delikler, y0, y1, { pay = 0.15, metre = 1.6 } = {}) {
   // Uçlar köşede birbirini geçer: köşe aralığından güneş sızmaz
-  const xs = kesimler(-en / 2 - 0.15, en / 2 + 0.15, 0.34, delikler.flatMap((d) => [d.merkez - d.w / 2, d.merkez + d.w / 2]));
-  const ys = kesimler(-0.12, ODA.h + 0.12, 0.24, delikler.flatMap((d) => [d.alt, d.ust]));
+  const xs = kesimler(-en / 2 - pay, en / 2 + pay, 0.34, delikler.flatMap((d) => [d.merkez - d.w / 2, d.merkez + d.w / 2]));
+  const ys = kesimler(y0, y1, 0.24, delikler.flatMap((d) => [d.alt, d.ust]));
   const konum = [];
   const uv = [];
   const sira = [];
   for (const y of ys) for (const x of xs) {
     konum.push(x, y, 0);
-    uv.push(x / 1.6, y / 1.6);
+    uv.push(x / metre, y / metre);
   }
   for (let j = 0; j < ys.length - 1; j++) {
     for (let i = 0; i < xs.length - 1; i++) {
@@ -57,21 +50,21 @@ function duvarGeo(en, delikler) {
 }
 
 /** Köşe, tavan ve süpürgelik dibinde ışık azalır */
-const kosede = (en) => (x, y) => {
+const kosede = (en, tavan) => (x, y) => {
   const yan = en / 2 - Math.abs(x);
-  return (0.74 + 0.26 * yumusakAdim(0, 0.55, yan)) * (0.72 + 0.28 * yumusakAdim(0, 0.5, y)) * (0.68 + 0.32 * yumusakAdim(0, 0.45, ODA.h - y));
+  return (0.74 + 0.26 * yumusakAdim(0, 0.55, yan)) * (0.72 + 0.28 * yumusakAdim(0, 0.5, y)) * (0.68 + 0.32 * yumusakAdim(0, 0.45, tavan - y));
 };
 
-const DUVARLAR = {
-  kuzey: { en: ODA.x * 2, yer: [0, 0, -ODA.z, 0] },
-  guney: { en: ODA.x * 2, yer: [0, 0, ODA.z, Math.PI] },
-  dogu: { en: ODA.z * 2, yer: [ODA.x, 0, 0, -Math.PI / 2] },
-  bati: { en: ODA.z * 2, yer: [-ODA.x, 0, 0, Math.PI / 2] },
-};
+/** Duvarların boyu ve yeri; yerel x duvar boyunca, +z odanın içine */
+export const duvarYerleri = (o) => ({
+  kuzey: { en: o.x * 2, yer: [0, 0, -o.z, 0] },
+  guney: { en: o.x * 2, yer: [0, 0, o.z, Math.PI] },
+  dogu: { en: o.z * 2, yer: [o.x, 0, 0, -Math.PI / 2] },
+  bati: { en: o.z * 2, yer: [-o.x, 0, 0, Math.PI / 2] },
+});
 
-function zeminKur(T, M) {
+export function tahtaZemin(T, M, ODA, { ton = 0xd9b997, oynama = 0.32, aralik = 0.007 } = {}) {
   T.yerles(0, 0, 0, 0);
-  T.ekle(M.duz, new THREE.PlaneGeometry(ODA.x * 2.1, ODA.z * 2.1).rotateX(-Math.PI / 2), { k: [0, -0.012, 0], renk: 0x2c1a10 });
   // Boydan boya döşeme tahtaları: her biri biraz farklı tonda, ek yerleri şaşırtmalı
   const r = tohumluRastgele(12);
   const en = 0.2;
@@ -81,19 +74,20 @@ function zeminKur(T, M) {
     let z = -ODA.z;
     while (z < ODA.z - 0.01) {
       const boy = Math.min(ODA.z - z, 1.3 + r() * 1.7);
-      const t = 0.82 + r() * 0.32;
-      const renk = new THREE.Color(0xd9b997).multiplyScalar(t);
-      T.ekle(M.ahsap, new THREE.BoxGeometry(en - 0.007, 0.02, boy - 0.007, 1, 1, 4), { k: [-ODA.x + (i + 0.5) * en, -0.01, z + boy / 2], uv: 0.95, damar: true, renk, golge });
+      const t = 0.98 - oynama / 2 + r() * oynama;
+      const renk = new THREE.Color(ton).multiplyScalar(t);
+      T.ekle(M.ahsap, new THREE.BoxGeometry(en - aralik, 0.02, boy - aralik, 1, 1, 4), { k: [-ODA.x + (i + 0.5) * en, -0.01, z + boy / 2], uv: 0.95, damar: true, renk, golge });
       z += boy;
     }
   }
 }
 
-function tavanKur(T, M) {
+function tavanKur(T, M, ODA) {
   T.yerles(0, 0, 0, 0);
   const golge = (x, y, z) => 0.6 + 0.4 * yumusakAdim(0, 0.7, Math.min(ODA.x - Math.abs(x), ODA.z - Math.abs(z)));
   T.ekle(M.ahsap, new THREE.PlaneGeometry(ODA.x * 2 + 0.6, ODA.z * 2 + 0.6, 12, 10).rotateX(Math.PI / 2), { k: [0, ODA.h, 0], uv: 1.2, renk: 0xcfb08c, golge });
-  for (let k = -3; k <= 3; k++) {
+  const kirisler = Math.floor((ODA.z - 0.2) / 0.78);
+  for (let k = -kirisler; k <= kirisler; k++) {
     const z = 0.1 + k * 0.78;
     T.ekle(M.ahsap, new THREE.BoxGeometry(ODA.x * 2, 0.14, 0.13, 10, 1, 1), { k: [0, ODA.h - 0.07, z], uv: 0.9, damar: true, renk: 0xa07c5e, golge });
   }
@@ -103,8 +97,8 @@ function tavanKur(T, M) {
   }
 }
 
-function pencereKur(T, M, p) {
-  const D = DUVARLAR[p.duvar];
+function pencereKur(T, M, ODA, p) {
+  const D = duvarYerleri(ODA)[p.duvar];
   T.yerles(...D.yer);
   const { merkez: m, w, alt, ust } = p;
   const h = ust - alt;
@@ -126,9 +120,9 @@ function pencereKur(T, M, p) {
   for (const y of [alt + h * 0.36, alt + h * 0.68]) T.kutu(M.ahsap, w, 0.028, 0.035, { k: [m, y, z], ...c });
 }
 
-function kapiKur(T, M) {
-  T.yerles(...DUVARLAR.guney.yer);
-  const x = -KAPI.x; // güney duvarında yerel x ters döner
+function kapiKur(T, M, ODA, KAPI) {
+  T.yerles(...duvarYerleri(ODA)[KAPI.duvar].yer);
+  const x = -KAPI.m; // güney ve batı duvarında yerel x ters döner
   const c = { uv: 0.8, damar: true };
   for (const s of [-1, 1]) T.kutu(M.ahsap, 0.11, KAPI.h + 0.1, 0.09, { k: [x + s * (KAPI.w / 2 + 0.05), KAPI.h / 2 + 0.05, 0.045], ...c, renk: 0xa07c60 });
   T.kutu(M.ahsap, KAPI.w + 0.32, 0.13, 0.11, { k: [x, KAPI.h + 0.055, 0.055], ...c, renk: 0xa07c60 });
@@ -143,53 +137,8 @@ function kapiKur(T, M) {
   T.ekle(M.hasir, new THREE.PlaneGeometry(0.84, 0.46).rotateX(-Math.PI / 2), { k: [x, 0.012, 0.36], uv: [2.2, 1.2], renk: 0xd8c09a });
 }
 
-/** Yüklük: gündüz yorganların durduğu gömme dolap */
-function yuklukKur(T, M) {
-  T.yerles(-ODA.x, 0, YUKLUK.z, Math.PI / 2);
-  const { w, d, h } = YUKLUK;
-  const c = (renk) => ({ uv: 0.9, damar: true, renk });
-  for (const s of [-1, 1]) T.kutu(M.ahsap, 0.07, h, d, { k: [s * (w / 2 - 0.035), h / 2, d / 2], ...c(0xa07c60) });
-  T.kutu(M.ahsap, w, h, 0.03, { k: [0, h / 2, 0.02], ...c(0x8b6a52) });
-  for (const y of [0.05, 0.86, h - 0.04]) T.kutu(M.ahsap, w, 0.06, d, { k: [0, y, d / 2], ...c(0xa07c60) });
-  T.kutu(M.ahsap, w + 0.1, 0.07, d + 0.06, { k: [0, h, d / 2 + 0.02], ...c(0x92705a) });
-  for (const s of [-1, 1]) {
-    T.kutu(M.ahsap, w / 2 - 0.08, 0.72, 0.035, { k: [s * (w / 4 - 0.015), 0.455, d - 0.02], ...c(0xb8936f) });
-    T.kutu(M.ahsap, w / 2 - 0.24, 0.52, 0.02, { k: [s * (w / 4 - 0.015), 0.455, d + 0.004], ...c(0xcba98a) });
-    T.ekle(M.pirinc, new THREE.SphereGeometry(0.018, 10, 8), { k: [s * 0.07, 0.47, d + 0.016], renk: 0xe0b04a });
-  }
-  // Katlı yorganlar ve yastıklar
-  [[0x8b2430, 0.15], [0xe6d3a4, 0.13], [0x2f6f7a, 0.15], [0xc08a34, 0.13]].reduce((y, [renk, kalin], i) => {
-    const g = new THREE.CapsuleGeometry(kalin / 2, w - 0.34, 4, 10).rotateZ(Math.PI / 2).scale(1, 1, 2.35);
-    T.ekle(M.kumas, g, { k: [(i % 2) * 0.02, y + kalin / 2, d / 2 + 0.01], renk, golge: (x, yy) => 0.72 + 0.28 * yumusakAdim(y, y + kalin, yy) });
-    return y + kalin * 0.94;
-  }, 0.89);
-  for (const s of [-1, 1]) T.ekle(M.kumas, new THREE.CapsuleGeometry(0.1, 0.32, 4, 12).rotateZ(Math.PI / 2).scale(1, 1, 1.3), { k: [s * 0.29, 1.52, d / 2 + 0.02], renk: 0xf7efdf });
-}
-
-function ufakEsyalar(T, M) {
-  // Güneydoğu köşesi: su küpü ve testi
-  T.yerles(2.78, 0, 2.42, 0);
-  const kup = [[0, 0], [0.13, 0], [0.24, 0.16], [0.28, 0.36], [0.25, 0.54], [0.16, 0.66], [0.15, 0.72], [0.19, 0.76], [0.16, 0.77], [0, 0.7]].map(([a, b]) => new THREE.Vector2(a, b));
-  T.ekle(M.duz, new THREE.LatheGeometry(kup, 24), { renk: 0xb87f5c, golge: (x, y) => 0.6 + 0.4 * yumusakAdim(0, 0.4, y) });
-  T.ekle(M.duz, new THREE.TorusGeometry(0.278, 0.011, 5, 26).rotateX(Math.PI / 2), { k: [0, 0.4, 0], renk: 0xeacfa4 });
-  T.ekle(M.ahsap, new THREE.CylinderGeometry(0.2, 0.2, 0.025, 20), { k: [0, 0.785, 0], uv: 0.5, renk: 0xd2b292 });
-  T.ekle(M.golge, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), { k: [0, 0.006, 0] });
-  // Kapının yanında askılık: heybe ve fener
-  T.yerles(-0.75, 0, ODA.z, Math.PI);
-  T.kutu(M.ahsap, 1.1, 0.12, 0.035, { k: [0, 1.72, 0.018], uv: 0.8, damar: true, renk: 0xa07c60 });
-  for (const x of [-0.42, -0.14, 0.14, 0.42]) T.boru(M.ahsap, [x, 1.72, 0.03], [x, 1.75, 0.13], 0.013, { uv: 0.4, renk: 0xc4a07c }, 8);
-  const heybe = new THREE.PlaneGeometry(0.34, 0.44, 8, 6);
-  const p = heybe.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setZ(i, 0.05 * (1 - (p.getX(i) / 0.17) ** 2) * (0.5 - p.getY(i) / 0.44));
-  heybe.computeVertexNormals();
-  T.ekle(M.kilim, heybe, { k: [-0.28, 1.36, 0.07], uv: [0.5, 0.9] });
-  T.boru(M.kumas, [-0.4, 1.56, 0.075], [-0.28, 1.74, 0.09], 0.012, { renk: 0x7d2320 }, 6);
-  T.boru(M.kumas, [-0.16, 1.56, 0.075], [-0.28, 1.74, 0.09], 0.012, { renk: 0x7d2320 }, 6);
-  T.ekle(M.kumas, new THREE.CylinderGeometry(0.085, 0.1, 0.11, 20), { k: [0.42, 1.76, 0.1], d: [0.25, 0, 0], renk: 0x8b2430 });
-}
-
 /** Pencereden süzülen ışık demetleri ve (gölgesiz cihazda) yerdeki ışık lekesi */
-function isikDemetleri(T, M, hafif) {
+function isikDemetleri(T, M, hafif, { oda: ODA, pencereler }) {
   T.yerles(0, 0, 0, 0);
   T.ust = null;
   const yon = GUNES.clone().negate();
@@ -199,7 +148,7 @@ function isikDemetleri(T, M, hafif) {
     if (n.x + yon.x * s < -ODA.x) s = (-ODA.x - n.x) / yon.x;
     return s;
   };
-  for (const p of PENCERELER) {
+  for (const p of pencereler) {
     if (hafif) {
       const g = new THREE.BufferGeometry();
       const v = [];
@@ -240,7 +189,7 @@ function isikDemetleri(T, M, hafif) {
 }
 
 /** Güneşin gölge alanı: odanın sekiz köşesini tam içine alan en küçük çerçeve */
-function golgeCercevesi() {
+function golgeCercevesi(ODA) {
   const yer = GUNES.clone().multiplyScalar(9);
   const m = new THREE.Matrix4().lookAt(yer, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(yer).invert();
   const kutu = new THREE.Box3();
@@ -294,7 +243,10 @@ function tozKur(scene, dokular, adet) {
   };
 }
 
-export function odaKur({ scene, renderer, profil }) {
+export function odaKur({ scene, cizici, profil, tanim }) {
+  const { renderer } = cizici;
+  const { oda: ODA, pencereler, kapilar } = tanim;
+  const DUVARLAR = duvarYerleri(ODA);
   const hafif = profil.ad === "dusuk";
   const zaman = { value: 0 };
   let kirli = true; // ortam yansıması yenilensin
@@ -312,7 +264,7 @@ export function odaKur({ scene, renderer, profil }) {
     gunes.castShadow = true;
     const b = profil.ad === "yuksek" ? 2048 : 1024;
     gunes.shadow.mapSize.set(b, b);
-    Object.assign(gunes.shadow.camera, golgeCercevesi());
+    Object.assign(gunes.shadow.camera, golgeCercevesi(ODA));
     gunes.shadow.bias = -0.0006;
     gunes.shadow.normalBias = 0.02;
     gunes.shadow.radius = profil.yumusakGolge ? 2.4 : 1.4;
@@ -321,28 +273,32 @@ export function odaKur({ scene, renderer, profil }) {
   const ates = new THREE.PointLight(0xff8a3c, 0, 6.5, 1.9);
   const lamba = new THREE.PointLight(0xffc47a, 0, 7, 1.8);
   scene.add(gunes, gunes.target, gok, ates, lamba);
+  // Işıklar çiziciye önden tanıtılır: yoksa ilk gölge ışıksız sayılıp ayrıca derlenir (oda geçişinde ~1 sn donma)
+  renderer.compile(new THREE.Group(), new THREE.PerspectiveCamera(), scene);
 
   // ---------- Oda ----------
   const T = new Toplayici();
-  zeminKur(T, M);
-  tavanKur(T, M);
+  T.ekle(M.duz, new THREE.PlaneGeometry(ODA.x * 2.1, ODA.z * 2.1).rotateX(-Math.PI / 2), { k: [0, -0.012, 0], renk: 0x2c1a10 });
+  if (tanim.tahtaZemin) tahtaZemin(T, M, ODA);
+  tavanKur(T, M, ODA);
   for (const [ad, D] of Object.entries(DUVARLAR)) {
     T.yerles(...D.yer);
-    T.ekle(M.duvar, duvarGeo(D.en, PENCERELER.filter((p) => p.duvar === ad)), { golge: kosede(D.en) });
+    const delikler = pencereler.filter((p) => p.duvar === ad);
+    T.ekle(M.duvar, duvarGeo(D.en, delikler, -0.12, ODA.h + 0.12), { golge: kosede(D.en, ODA.h) });
     // Duvarın dış yüzü (görünmez, gölge düşürür): köşe dibine ince güneş çizgisi sızmasın
-    if (renderer.shadowMap.enabled) T.ekle(M.duvar, duvarGeo(D.en + 0.3, PENCERELER.filter((p) => p.duvar === ad)), { k: [0, 0, -DUVAR_KALIN + 0.01] });
+    if (renderer.shadowMap.enabled) T.ekle(M.duvar, duvarGeo(D.en + 0.3, delikler, -0.12, ODA.h + 0.12), { k: [0, 0, -DUVAR_KALIN + 0.01] });
     // Süpürgelik (kapının önünde kesilir)
-    const parca = ad === "guney" ? [[-D.en / 2, -KAPI.x - KAPI.w / 2 - 0.1], [-KAPI.x + KAPI.w / 2 + 0.1, D.en / 2]] : [[-D.en / 2, D.en / 2]];
+    const k = kapilar.find((n) => n.duvar === ad);
+    const parca = k ? [[-D.en / 2, -k.m - k.w / 2 - 0.1], [-k.m + k.w / 2 + 0.1, D.en / 2]] : [[-D.en / 2, D.en / 2]];
     for (const [a, b] of parca) T.kutu(M.ahsap, b - a, 0.1, 0.022, { k: [(a + b) / 2, 0.05, 0.011], uv: 0.9, damar: true, renk: 0xa07c60 });
   }
-  for (const p of PENCERELER) pencereKur(T, M, p);
-  kapiKur(T, M);
-  yuklukKur(T, M);
-  ufakEsyalar(T, M);
+  for (const p of pencereler) pencereKur(T, M, ODA, p);
+  for (const k of kapilar) kapiKur(T, M, ODA, k);
+  tanim.sabitKur?.(T, M);
   const huzmeGrubu = new THREE.Group();
   scene.add(huzmeGrubu);
   const H = new Toplayici();
-  isikDemetleri(H, M, hafif);
+  isikDemetleri(H, M, hafif, tanim);
   H.bitir(huzmeGrubu, { golgeAt: false, golgeAl: false });
   for (const m of H.hazirMesh ?? []) huzmeGrubu.add(m);
   // Dışarısı: kuzeybatıdan güneydoğuya uzanan köy manzarası (güneş ışığını kesmez)
@@ -356,18 +312,22 @@ export function odaKur({ scene, renderer, profil }) {
   const gosterilen = {};
   const canlananlar = [];
   let sofraUstu = new THREE.Vector3(0, 0.23, 0.05);
-  const mektup = mektupKur(M);
-  mektup.visible = false;
-  scene.add(mektup);
+  const mektup = tanim.mektupYeri ? mektupKur(M) : null;
+  if (mektup) {
+    mektup.visible = false;
+    scene.add(mektup);
+  }
 
   const isiklariAyarla = () => {
-    const o = yerler.ocak?.isiklar[0];
-    const k = yerler.kandil?.isiklar[0];
+    const o = yerler[tanim.isikYerleri.ates]?.isiklar[0];
+    const k = yerler[tanim.isikYerleri.lamba]?.isiklar[0];
+    ates.userData.guc = 0;
     if (o) {
       ates.position.set(...o.k);
       ates.color.set(o.renk);
       ates.userData.guc = o.guc * (hafif ? 0.8 : 1);
     }
+    lamba.intensity = 0;
     if (k) {
       lamba.position.set(...k.k);
       lamba.color.set(k.renk);
@@ -375,15 +335,16 @@ export function odaKur({ scene, renderer, profil }) {
     }
   };
 
-  function boyaUygula(i, grup, T2) {
-    const b = BOYALAR[i] ?? BOYALAR[0];
+  /** Duvar boyası: renk, üst kuşak ve ince çizgi */
+  function boyaUygula(b, T2) {
     M.duvar.color.set(b.duvar);
+    if (b.cizgi == null) return;
     for (const D of Object.values(DUVARLAR)) {
       T2.yerles(...D.yer);
       if (b.kusak) {
-        T2.ekle(M[b.kusak], new THREE.PlaneGeometry(D.en, 0.26), { k: [0, 2.58, 0.006], uv: [Math.round(D.en / 0.52), 1] });
+        T2.ekle(M[b.kusak], new THREE.PlaneGeometry(D.en, 0.26), { k: [0, ODA.h - 0.27, 0.006], uv: [Math.round(D.en / 0.52), 1] });
       }
-      T2.kutu(M.duz, D.en, 0.022, 0.008, { k: [0, b.kusak ? 2.43 : 2.5, 0.003], renk: b.cizgi });
+      T2.kutu(M.duz, D.en, 0.022, 0.008, { k: [0, ODA.h - (b.kusak ? 0.42 : 0.35), 0.003], renk: b.cizgi });
     }
   }
 
@@ -396,18 +357,17 @@ export function odaKur({ scene, renderer, profil }) {
     }
     const kayit = { grup: new THREE.Group(), engeller: [], isiklar: [], canlilar: [] };
     const E = new Toplayici();
-    if (yer === "boya") boyaUygula(i, kayit.grup, E);
-    else {
-      ESYA_YAPICILARI[yer]?.[i]?.(E, M, {
-        Toplayici,
-        grup: kayit.grup,
-        golge: (x, z, w, d) => E.ekle(M.golge, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), { k: [x, 0.028, z] }),
-        engel: (...e) => kayit.engeller.push(e),
-        isik: (x, y, z, renk, guc) => kayit.isiklar.push({ k: [x, y, z], renk, guc }),
-        canli: (fn) => kayit.canlilar.push(fn),
-        ust: (x, y, z) => (sofraUstu = new THREE.Vector3(x, y, z).applyMatrix4(E.ust)),
-      });
-    }
+    tanim.yapicilar[yer]?.[i]?.(E, M, {
+      Toplayici,
+      oda: ODA,
+      grup: kayit.grup,
+      golge: (x, z, w, d) => E.ekle(M.golge, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), { k: [x, 0.028, z] }),
+      engel: (...e) => kayit.engeller.push(e),
+      isik: (x, y, z, renk, guc) => kayit.isiklar.push({ k: [x, y, z], renk, guc }),
+      canli: (fn) => kayit.canlilar.push(fn),
+      ust: (x, y, z) => (sofraUstu = new THREE.Vector3(x, y, z).applyMatrix4(E.ust)),
+      boya: (b) => boyaUygula(b, E),
+    });
     E.bitir(kayit.grup);
     kayit.grup.traverse((n) => {
       if (n.material === M.golge) n.renderOrder = -1;
@@ -416,14 +376,14 @@ export function odaKur({ scene, renderer, profil }) {
     yerler[yer] = kayit;
     gosterilen[yer] = i;
     isiklariAyarla();
-    if (yer === "sofra") mektup.position.copy(sofraUstu);
-    if (canlandir && yer !== "boya") canlananlar.push({ yer, t: 0, grup: kayit.grup });
+    if (yer === tanim.mektupYeri) mektup?.position.copy(sofraUstu);
+    if (canlandir && !tanim.duragan.includes(yer)) canlananlar.push({ yer, t: 0, grup: kayit.grup });
     kirli = true;
     renderer.shadowMap.needsUpdate = true;
   }
 
   // Dokunma kutuları
-  const kutular = Object.entries(YER_3B)
+  const kutular = Object.entries(tanim.yerler)
     .filter(([, b]) => b.dokun)
     .map(([yer, { dokun: [m, o] }]) => ({ yer, kutu: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...m), new THREE.Vector3(...o)) }));
   const _v = new THREE.Vector3();
@@ -434,14 +394,12 @@ export function odaKur({ scene, renderer, profil }) {
   function ortamYenile() {
     kirli = false;
     if (hafif) return;
-    const gizle = [huzmeGrubu, mektup];
+    const gizle = [huzmeGrubu, ...(mektup ? [mektup] : [])];
     const eskiGor = gizle.map((g) => g.visible);
     gizle.forEach((g) => (g.visible = false));
     scene.environment = null;
     gok.intensity = 1.5; // yansıma çekilirken gökyüzü payı tam açık
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const yeni = pmrem.fromScene(scene, 0.02, 0.1, 40, { size: 128, position: new THREE.Vector3(0.1, 1.35, 0.5) });
-    pmrem.dispose();
+    const yeni = cizici.yansitici.fromScene(scene, 0.02, 0.1, 40, { size: 128, position: new THREE.Vector3(...(tanim.ortamNoktasi ?? [0.1, 1.35, 0.5])) });
     ortam?.dispose();
     ortam = yeni;
     scene.environment = yeni.texture;
@@ -456,8 +414,9 @@ export function odaKur({ scene, renderer, profil }) {
     esyaGoster,
     gosterilen,
     zemin: ODA,
-    engeller: () => [...SABIT_ENGELLER, ...Object.values(yerler).flatMap((y) => y.engeller)],
+    engeller: () => [...(tanim.engeller ?? []), ...Object.values(yerler).flatMap((y) => y.engeller)],
     mektupGoster(acik) {
+      if (!mektup || mektup.visible === acik) return;
       mektup.visible = acik;
       renderer.shadowMap.needsUpdate = true;
     },
@@ -476,19 +435,20 @@ export function odaKur({ scene, renderer, profil }) {
       return en;
     },
     hazirMi: dokular.hazirMi,
+    ortamYenile,
     guncelle(t, dt) {
       zaman.value = t;
       ates.intensity = (ates.userData.guc ?? 0) * (0.84 + 0.1 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1.3) + 0.05 * Math.sin(t * 4.3));
       for (const y of Object.values(yerler)) for (const fn of y.canlilar) fn(t, dt);
-      if (mektup.visible) mektup.position.y = sofraUstu.y + 0.012 + Math.max(0, Math.sin(t * 2.2)) * 0.022;
+      if (mektup?.visible) mektup.position.y = sofraUstu.y + 0.012 + Math.max(0, Math.sin(t * 2.2)) * 0.022;
       tozGuncelle?.(t, dt);
       // Yeni eşya hafifçe büyüyerek yerine oturur
       for (let i = canlananlar.length - 1; i >= 0; i--) {
         const c = canlananlar[i];
         c.t = Math.min(1, c.t + dt / 0.42);
         const s = 1 + Math.sin(c.t * Math.PI) * 0.05 - (1 - c.t) ** 3 * 0.3;
-        const p = YER_3B[c.yer].dokun?.[0] ?? [0, 0, 0];
-        const taban = ["raf", "duvar", "kandil"].includes(c.yer) ? p[1] : 0;
+        const p = tanim.yerler[c.yer]?.dokun?.[0] ?? [0, 0, 0];
+        const taban = tanim.yerler[c.yer]?.asili ? p[1] : 0;
         c.grup.scale.setScalar(s);
         c.grup.position.set(p[0] * (1 - s), taban * (1 - s), p[2] * (1 - s));
         renderer.shadowMap.needsUpdate = true;
@@ -499,7 +459,7 @@ export function odaKur({ scene, renderer, profil }) {
         }
       }
       // Yansıma: değişiklikten kısa süre sonra bir kez (her karede değil)
-      if (kirli && !canlananlar.length) {
+      if (kirli && !canlananlar.length && cizici.durum === "hazir") {
         ortamSaati += dt;
         if (ortamSaati > 0.25 || !ortam) {
           ortamSaati = 0;

@@ -2,14 +2,15 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import * as THREE from "three";
 import { grafikProfili } from "./grafikProfili";
-import { aciFarkiNormalize, kareZamanlayiciOlustur, yazilimGlTespit, zamanOlcerKur } from "./sahneTemeli";
+import { aciFarkiNormalize, kareZamanlayiciOlustur, zamanOlcerKur } from "./sahneTemeli";
 import YurumeCubugu from "./YurumeCubugu";
+import { cihazaBak, ciziciAl, ciziciBirak, isit } from "./ev3d/cizici";
 import { odaKur } from "./ev3d/oda";
-import { YER_3B } from "./ev3d/esyalar";
+import { KENDI_EV } from "./ev3d/kendiEv";
 import { engeldenCikar, yolBul } from "./ev3d/yol";
 
 // =============================================================
-// KENDİ EVİM — 3B ODA (öğrencinin gözünden)
+// 3B ODA (öğrencinin gözünden): Kendi Evim ve komşu evleri
 // - Çubuk / WASD / ok tuşlarıyla yürünür, sürükleyerek etrafa bakılır
 // - Yere dokununca oraya, eşyaya dokununca yanına gidilir (eşyaların çevresinden dolaşır)
 // - tasarimYeri verilince kamera o eşyanın karşısına geçer (eşya seçme ekranı)
@@ -30,6 +31,7 @@ const _bakis = new THREE.Matrix4();
 const _yukari = new THREE.Vector3(0, 1, 0);
 
 /**
+ * @param tanim        hangi oda (kendiEv.js / komsu.js); oda değişecekse bileşene yeni key verilmeli
  * @param esyalar      { hali: 1, sedir: 0, … } odada görünecek eşyalar (önizleme dahil)
  * @param tasarimYeri  eşya seçme ekranında bakılan yer; geziniyorsa null
  * @param panelPay     panelin kapladığı yer { alt, sag } (px): eşya panelin arkasında kalmasın
@@ -39,7 +41,7 @@ const _yukari = new THREE.Vector3(0, 1, 0);
  * @param onDokun      (yer) => odadaki eşyaya dokunulunca
  * @param onAcilamadi  cihaz 3B çizemiyorsa
  */
-export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay = null, mektupVar, etiketler = {}, onVar, onDokun, onAcilamadi, className = "", children }) {
+export default function EvOdasi3D({ ref, tanim = KENDI_EV, esyalar, tasarimYeri = null, panelPay = null, mektupVar, etiketler = {}, onVar, onDokun, onAcilamadi, className = "", children }) {
   const kapsayiciRef = useRef(null);
   const joystickRef = useRef({ aktif: false, pointerId: null, dx: 0, dy: 0 });
   const etiketRef = useRef({});
@@ -57,36 +59,28 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
 
   useEffect(() => {
     const kapsayici = kapsayiciRef.current;
-    const testGl = document.createElement("canvas").getContext("webgl2");
-    const yazilimGl = testGl ? yazilimGlTespit(testGl) : true;
-    testGl?.getExtension("WEBGL_lose_context")?.loseContext();
+    const yerler = tanim.yerler;
+    const { var: acilir, yazilimGl } = cihazaBak();
     const profil = yazilimGl ? { ...grafikProfili(), ad: "dusuk", golge: false, aa: false, dpr: 1 } : grafikProfili();
 
-    let renderer;
+    let cizici;
     try {
-      if (!testGl) throw new Error("webgl2 yok");
-      // Oda düz çizgilerle dolu ve hafif: orta telefonda da kenar yumuşatma açık (tırtıklı pervaz görünmesin)
-      renderer = new THREE.WebGLRenderer({ antialias: profil.ad !== "dusuk", powerPreference: "high-performance" });
+      if (!acilir) throw new Error("webgl2 yok");
+      cizici = ciziciAl(profil);
     } catch {
       guncel.current.onAcilamadi?.();
       return;
     }
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    let pikselOrani = Math.min(window.devicePixelRatio || 1, profil.ad === "orta" ? 1.5 : profil.dpr);
-    renderer.setPixelRatio(pikselOrani);
-    renderer.shadowMap.enabled = profil.golge;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false; // eşya değişmedikçe gölge yeniden hesaplanmaz
+    const { renderer } = cizici;
+    renderer.setPixelRatio(cizici.pikselOrani);
     const tuval = renderer.domElement;
-    Object.assign(tuval.style, { width: "100%", height: "100%", display: "block", touchAction: "none" });
     kapsayici.appendChild(tuval);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xe9e2cf);
     const camera = new THREE.PerspectiveCamera(BAKIS_ACISI, 1, 0.05, 40);
     const kurmaBasi = performance.now();
-    const oda = odaKur({ scene, renderer, profil });
+    const oda = odaKur({ scene, cizici, profil, tanim });
 
     const hedefHalka = new THREE.Mesh(
       new THREE.RingGeometry(0.13, 0.19, 28).rotateX(-Math.PI / 2),
@@ -96,27 +90,21 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
     hedefHalka.visible = false;
     scene.add(hedefHalka);
 
-    // Kapıdan yeni girmiş gibi: ocağa ve halıya bakarak başlar
-    const oyuncu = { x: 0.75, z: 2.2, yaw: 0.17, pitch: -0.1, hedefYaw: 0.17, hedefPitch: -0.1, adim: 0, yol: null, varilacak: null, islem: false, takildi: 0, varis: null };
+    const { yaw, pitch } = tanim.baslangic;
+    const oyuncu = { ...tanim.baslangic, hedefYaw: yaw, hedefPitch: pitch, adim: 0, yol: null, varilacak: null, islem: false, takildi: 0, varis: null };
     const tasarim = { yer: null, ekYaw: 0, ekPitch: 0, donuyor: false };
     const pay = { alt: 0, sag: 0 };
     let engeller = oda.engeller();
 
     // ---------- Eşyalar sırayla (kare kare) yerleşir: zayıf cihaz açılışta donmaz ----------
-    const kuyruk = ["boya", "hali", "ocak", "sofra", "sedir", "kandil", "perde", "masa", "duvar", "raf", "kose"];
+    const kuyruk = [...tanim.sira];
     let kurmaMs = 0;
+    let ilkKurulum = true;
     const esitle = () => {
       const g = guncel.current;
-      if (kuyruk.length === 0) {
-        let degisti = false;
-        for (const [yer, i] of Object.entries(g.esyalar ?? {})) {
-          if (oda.gosterilen[yer] === i) continue;
-          oda.esyaGoster(yer, i, true);
-          degisti = true;
-        }
-        if (degisti) engeller = oda.engeller();
-      }
-      oda.mektupGoster(Boolean(g.mektupVar) && kuyruk.length === 0);
+      // Değişen eşyalar sıraya girer: komşunun bütün odası bir anda yenilense de kare takılmaz
+      if (!ilkKurulum) for (const yer of tanim.sira) if (oda.gosterilen[yer] !== (g.esyalar?.[yer] ?? 0) && !kuyruk.includes(yer)) kuyruk.push(yer);
+      oda.mektupGoster(Boolean(g.mektupVar) && !ilkKurulum);
       if (tasarim.yer !== (g.tasarimYeri ?? null)) {
         tasarim.donuyor = !g.tasarimYeri;
         tasarim.yer = g.tasarimYeri ?? null;
@@ -139,7 +127,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
       } else hedefHalka.visible = false;
     };
     const git = (yer, islem = false) => {
-      const b = YER_3B[yer];
+      const b = yerler[yer];
       if (b?.yanina) return yuru(...b.yanina, yer, islem);
       oyuncu.varis = { x: oyuncu.x, z: oyuncu.z };
       guncel.current.onVar?.(yer, islem);
@@ -246,14 +234,14 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
     let kareSayisi = 0;
     let kareToplam = 0;
     const hiziDenetle = (dt) => {
-      if (yazilimGl || kuyruk.length || !oda.hazirMi() || pikselOrani <= 0.75 || dt > 0.1) return;
+      if (yazilimGl || ilkKurulum || kuyruk.length || !oda.hazirMi() || cizici.durum !== "hazir" || cizici.pikselOrani <= 0.75 || dt > 0.1) return;
       kareToplam += dt * 1000;
       if (++kareSayisi < 90) return;
       const ortalama = kareToplam / kareSayisi;
       kareSayisi = kareToplam = 0;
       if (ortalama < hedefKareMs * 1.45) return;
-      pikselOrani = Math.max(0.75, pikselOrani * 0.82);
-      renderer.setPixelRatio(pikselOrani);
+      cizici.pikselOrani = Math.max(0.75, cizici.pikselOrani * 0.82);
+      renderer.setPixelRatio(cizici.pikselOrani);
       boyutla();
     };
 
@@ -288,7 +276,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
         yurudu = true;
       } else if (oyuncu.yol) {
         const varilacak = oyuncu.varilacak;
-        const bak = varilacak ? YER_3B[varilacak].bak : null;
+        const bak = varilacak ? yerler[varilacak].bak : null;
         const n = oyuncu.yol[0];
         const uz = n ? Math.hypot(n.x - oyuncu.x, n.z - oyuncu.z) : 0;
         oyuncu.takildi += dt;
@@ -333,7 +321,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
       oyuncu.pitch = THREE.MathUtils.damp(oyuncu.pitch, oyuncu.hedefPitch, 10, dt);
       if (yurudu) oyuncu.adim += dt * 8.2;
       if (tasarim.yer) {
-        const b = YER_3B[tasarim.yer].bak;
+        const b = yerler[tasarim.yer].bak;
         _hedefKonum.set(b[0], b[1], b[2]);
         _bakis.lookAt(_hedefKonum, _nokta.set(b[3], b[4], b[5]), _yukari);
         _hedefDonus.setFromRotationMatrix(_bakis);
@@ -363,7 +351,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
 
     const etiketleriKoy = () => {
       for (const [yer, el] of Object.entries(etiketRef.current)) {
-        const k = YER_3B[yer]?.etiket;
+        const k = yerler[yer]?.etiket;
         if (!el || !k) continue;
         _nokta.set(...k).project(camera);
         const x = (_nokta.x * 0.5 + 0.5) * en;
@@ -376,6 +364,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
     };
 
     let acildi = false;
+    let acilisMs = 0;
     let bitti = false;
     function kareCiz() {
       if (bitti) return;
@@ -390,11 +379,12 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
         // Bir karede en çok ~12 ms eşya kurulur
         while (kuyruk.length && performance.now() - b < 12) {
           const yer = kuyruk.shift();
-          oda.esyaGoster(yer, guncel.current.esyalar?.[yer] ?? 0);
+          oda.esyaGoster(yer, guncel.current.esyalar?.[yer] ?? 0, !ilkKurulum);
         }
         kurmaMs += performance.now() - b;
         if (!kuyruk.length) {
           engeller = oda.engeller();
+          ilkKurulum = false;
           esitle();
         }
       }
@@ -403,9 +393,12 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
       kamerayiKoy(dt, yurudu);
       if (hedefHalka.visible) hedefHalka.scale.setScalar(0.92 + Math.sin(t * 5) * 0.12);
       oda.guncelle(t, dt);
+      if (ilkKurulum || !isit(cizici, scene, oda.ortamYenile)) return zamanlayici.sonraki(kareCiz);
       renderer.render(scene, camera);
       etiketleriKoy();
-      if (!acildi && !kuyruk.length && (oda.hazirMi() || t > 2.5)) {
+      // Dokular ve malzemeler hazır olunca perde açılır; yavaş internette fazla bekletmez
+      if (!acildi && cizici.durum === "hazir" && (oda.hazirMi() || t > 2.5)) {
+        acilisMs = performance.now() - kurmaBasi;
         acildi = true;
         setHazir(true);
       }
@@ -417,7 +410,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
 
     // Yalnızca geliştirmede: hız ölçümü ve görüntü karşılaştırması için
     if (process.env.NODE_ENV !== "production") {
-      window.__ev3B = { renderer, scene, camera, oyuncu, tasarim, oda, profil, odaMs, get kurmaMs() { return kurmaMs; }, get hazir() { return acildi && oda.hazirMi(); }, get engeller() { return engeller; } };
+      window.__ev3B = { renderer, scene, camera, oyuncu, tasarim, oda, yerler, profil, odaMs, get acilisMs() { return Math.round(acilisMs); }, get kurmaMs() { return kurmaMs; }, get hazir() { return acildi && oda.hazirMi(); }, get engeller() { return engeller; } };
     }
 
     return () => {
@@ -439,11 +432,9 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
       scene.traverse((n) => n.geometry?.dispose?.());
       hedefHalka.material.dispose();
       oda.birak();
-      renderer.dispose();
-      renderer.forceContextLoss?.();
-      tuval.remove();
+      ciziciBirak(cizici, koptu);
     };
-  }, []);
+  }, [tanim]);
 
   return (
     <div className={`relative w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 select-none ${className}`}>
@@ -475,7 +466,7 @@ export default function EvOdasi3D({ ref, esyalar, tasarimYeri = null, panelPay =
         className={`pointer-events-none absolute inset-0 z-20 grid place-items-center bg-stone-950 transition-opacity duration-700 ${hazir ? "opacity-0" : "opacity-100"}`}
         aria-hidden={hazir}
       >
-        <span className="text-sm font-black text-amber-200">🚪 Evine giriyorsun…</span>
+        <span className="text-sm font-black text-amber-200">{tanim.giris}</span>
       </div>
 
       {children}
