@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ARSALAR,
   NOKTALAR,
@@ -10,9 +10,8 @@ import {
   KAYNAKLAR,
   BIRLIK_ACILIS_LEVEL,
   ALAN_MUCADELESI_LEVEL,
-  toplamKonutKapasitesi,
 } from "@/lib/oyun/sabitler";
-import { kaynakAcikMi, meydanOlayDurumu, mektupBugunAlindi } from "@/lib/oyun/kurallar";
+import { kaynakAcikMi, mektupBugunAlindi } from "@/lib/oyun/kurallar";
 import { useOyun } from "@/lib/oyun/useOyun";
 import UstBar from "./UstBar";
 import Kutlama from "./Kutlama";
@@ -21,110 +20,12 @@ import GelistiriciPaneli from "./GelistiriciPaneli";
 import RehberKarakter, { REHBER_ADIMLARI, ilkEksikRehberAdimi } from "./RehberKarakter";
 import CanliKoySahnesi, { canliEfektleriBeklet } from "./CanliKoySahnesi";
 import DuyuruPanosu, { useDuyurular } from "./DuyuruPanosu";
+import KoySahnesi3D from "./KoySahnesi3D";
+import { binaBildirimSayisi, koyEtiketleri, noktaGorevSayisi } from "./KoyEtiketleri";
+import { koyGorunumu, koyGorunumuAbone, koyGorunumuAyarla } from "@/lib/koyGorunum";
 
 const HARITA_ORAN = 1710 / 920;
 const ZOOM_ENCOK = 2.2;
-
-/**
- * Bir köy binasında şu an oyuncunun yapabileceği görev veya hazır inşa/yükseltme sayısını döner.
- * Kırmızı yuvarlak bildirim rozeti (1, 2...) için kullanılır.
- */
-function binaBildirimSayisi(id, oyun) {
-  const { durum, gorevler, aktifIcerik } = oyun;
-  const seviye = durum.binalar?.[id] ?? 0;
-  const bilgi = oyun.binaBilgisi(id);
-  const mektepKurulu = (durum.binalar?.mektep ?? 0) >= 1;
-
-  // Köy Meydanı Level 1'den itibaren açıktır; Mektep kurulduktan sonra günlük dava / paylaşım görevi varsa "1" rozeti göster
-  if (id === "sosyalmeydan" && mektepKurulu) {
-    let meydanSayi = 0;
-    const gunlukDavaAcik = meydanOlayDurumu(durum, oyun.simdi).hazir;
-    for (const g of gorevler) {
-      if (g.tamam) continue;
-      if (g.tur === "dava" && gunlukDavaAcik) {
-        meydanSayi += 1;
-      } else if (g.tur === "meydan_paylasim" || g.tur === "meydan_yorum") {
-        meydanSayi += 1;
-      }
-    }
-    if (bilgi.yapilabilir) meydanSayi += 1;
-    return meydanSayi;
-  }
-
-  // Henüz inşa edilmemiş arsa: Tüm inşa şartları ve kaynakları hazırsa kırmızı "1" göster!
-  if (seviye === 0) {
-    if (BINALAR[id]?.konut) {
-      // Ek konutlarda sadece köyde hiç boş yatak kalmadıysa ilk uygun konutu işaretle
-      const bosYatak = toplamKonutKapasitesi(durum.binalar) - (durum.envanter?.insan ?? 5);
-      if (bosYatak > 0) return 0;
-      const ilkBosEv = ["ev1", "ev2", "ev3", "ev4", "ev5"].find((e) => (durum.binalar?.[e] ?? 0) === 0);
-      return id === ilkBosEv && bilgi.yapilabilir ? 1 : 0;
-    }
-    return bilgi.yapilabilir ? 1 : 0;
-  }
-
-  let sayi = 0;
-
-  if (id === "mektep") {
-    for (const g of gorevler) {
-      if (g.tamam) continue;
-      if (g.tur === "hadis" && !g.bugunYapildi) sayi += 1;
-      else if (g.tur === "video") sayi += 1;
-      else if (g.tur === "sinav" && (aktifIcerik?.sinav?.length ?? 0) > 0) sayi += 1;
-    }
-    if (bilgi.yapilabilir) sayi += 1;
-    return sayi;
-  }
-
-  if (id === "kiraathane" && mektepKurulu) {
-    for (const g of gorevler) {
-      if (!g.tamam && g.tur === "turku") sayi += 1;
-    }
-    if (bilgi.yapilabilir) sayi += 1;
-    return sayi;
-  }
-
-  if (id === "kendi_evim" && mektepKurulu) {
-    const aileEksik = gorevler.some((g) => g.tur === "aile" && !g.tamam && !g.bugunYapildi);
-    const mektupEvde = mektupBugunAlindi(durum, oyun.simdi);
-    if (aileEksik && mektupEvde) sayi += 1;
-    return sayi;
-  }
-
-  if (id === "otag") {
-    return bilgi.yapilabilir ? 1 : 0;
-  }
-
-  return 0;
-}
-
-/**
- * Sabit harita noktaları (Haberci, Pano) için sayısal görev rozeti (1, 2...).
- */
-function noktaGorevSayisi(id, oyun) {
-  const { durum, gorevler } = oyun;
-  const mektepKurulu = (durum.binalar?.mektep ?? 0) >= 1;
-
-  if (id === "pano") {
-    const onayGorevi = mektepKurulu ? gorevler.filter((g) => g.tur === "onay" && !g.tamam && !g.bugunYapildi).length : 0;
-    return (oyun.levelAtlanabilir ? 1 : 0) + onayGorevi;
-  }
-
-  if (id === "haberci") {
-    let sayi = 0;
-    // Haberci her gün yeni bir mektup getirir
-    if (mektepKurulu && !mektupBugunAlindi(durum, oyun.simdi)) {
-      sayi += 1;
-    }
-    if (mektepKurulu) {
-      const seyyahHazir = gorevler.some((g) => g.tur === "seyyah" && !g.tamam && !g.bugunYapildi);
-      if (seyyahHazir) sayi += 1;
-    }
-    return sayi;
-  }
-
-  return 0;
-}
 
 export default function KoyHaritasi({ baslangic }) {
   const oyun = useOyun(baslangic);
@@ -145,6 +46,13 @@ export default function KoyHaritasi({ baslangic }) {
   const [secim, setSecim] = useState(null); // { tur: 'bina'|'nokta'|'birlikBina'|'bolge'|'birlik', id }
   const [birlikOzeti, setBirlikOzeti] = useState(null);
   const [duzenle, setDuzenle] = useState(false);
+  // Köyün kendisi 3B çizilir; Birlik Alanı ve Genel Harita (ve 3B açamayan cihaz) resimli haritayı kullanır
+  const koy3Ref = useRef(null);
+  const [koySurum, setKoySurum] = useState(0);
+  const koyGorunum = useSyncExternalStore(koyGorunumuAbone, koyGorunumu, () => "3b");
+  const [koyUzaklik, setKoyUzaklik] = useState("");
+  const koy3B = koyGorunum === "3b" && !duzenle;
+  const resimli = !koy3B || katman !== "koy";
   const [koordinat, setKoordinat] = useState(null);
   const [rehberAcik, setRehberAcik] = useState(
     () => (baslangic?.durum?.binalar?.mektep ?? 0) === 0 || (baslangic?.durum?.level ?? 1) === 1
@@ -508,7 +416,7 @@ export default function KoyHaritasi({ baslangic }) {
         o.style.transformOrigin = "";
       }
     };
-  }, [oyun.hazir]);
+  }, [oyun.hazir, resimli]);
 
   // Harita açılışta veya rehber adımı değiştiğinde hedefe yumuşakça yaklaşır
   useEffect(() => {
@@ -543,7 +451,7 @@ export default function KoyHaritasi({ baslangic }) {
       top: Math.max(0, sinirla(haritaUst - dikeyOfset, enAzUst, enCokUst)),
       behavior: "smooth",
     });
-  }, [oyun.hazir, katman, ilkRehberHedefi, rehberAcik, rehberKucuk]);
+  }, [oyun.hazir, katman, resimli, ilkRehberHedefi, rehberAcik, rehberKucuk]);
 
   // 2. veya 3. katmana geçildiğinde birlik binaları ve bölge liderlerini çek
   useEffect(() => {
@@ -673,6 +581,32 @@ export default function KoyHaritasi({ baslangic }) {
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-stone-950 select-none">
+      {koy3B && (
+        <div className={katman === "koy" ? "absolute inset-0" : "pointer-events-none invisible absolute inset-0"} aria-hidden={katman !== "koy"}>
+          <KoySahnesi3D
+            key={koySurum}
+            ref={koy3Ref}
+            durum={{ binalar: durum.binalar, tarla: oyun.sahaNoktalari("erzak"), genisleme: null }}
+            karakter={oyun.karakter?.id}
+            aktif={katman === "koy" && !secim && !duyuru.acik}
+            odak={ilkRehberHedefi ? `${ilkRehberHedefi.tur}:${ilkRehberHedefi.id}` : null}
+            altPay={rehberAcik && !rehberKucuk && !secim ? 0.34 : 0}
+            etiketler={koyEtiketleri({ oyun, rehberHedefleri, kameraHedefleri: rehberKameraHedefleri })}
+            onSec={(anahtar) => {
+              const [tur, id] = anahtar.split(":");
+              setSecim({ tur, id });
+            }}
+            onUzaklik={({ yakin, uzak }) => setKoyUzaklik(yakin ? "yakin" : uzak ? "uzak" : "")}
+            onAcilamadi={(sebep) => {
+              // Ekran kartı bağlantısı koptuysa köy yeniden kurulur; olmuyorsa resimli haritaya geçilir
+              if (sebep === "koptu" && koySurum < 3) return setKoySurum((k) => k + 1);
+              koyGorunumuAyarla("2b", sebep === "yavas" ? "yavas" : "yok");
+              oyun.setMesaj({ tur: "bilgi", metin: sebep === "yavas" ? "Cihazın 3B köyde yavaşladı, resimli haritaya geçildi." : "Bu cihaz 3B köyü açamadı, resimli harita gösteriliyor." });
+            }}
+          />
+        </div>
+      )}
+      {resimli && (
       <div
         ref={kaydirRef}
         onMouseDown={fareBas}
@@ -1121,6 +1055,7 @@ export default function KoyHaritasi({ baslangic }) {
           </div>
         </div>
       </div>
+      )}
 
       <UstBar
         oyun={oyun}
@@ -1175,10 +1110,21 @@ export default function KoyHaritasi({ baslangic }) {
             </span>
           )}
         </button>
+        {!resimli && (
+          <button
+            type="button"
+            onClick={() => koy3Ref.current?.dondur(Math.PI / 4)}
+            aria-label="Köyü döndür"
+            title="Köyü döndür (Q / E)"
+            className="ust-levha grid h-11 w-11 place-items-center rounded-2xl text-2xl leading-none font-black text-amber-100"
+          >
+            ↻
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => zoomRef.current.merkez?.(1.35)}
-          disabled={zoomGosterge >= ZOOM_ENCOK * 100 - 1}
+          onClick={() => (resimli ? zoomRef.current.merkez?.(1.35) : koy3Ref.current?.yakinlastir(1.45))}
+          disabled={resimli ? zoomGosterge >= ZOOM_ENCOK * 100 - 1 : koyUzaklik === "yakin"}
           aria-label="Haritayı yakınlaştır"
           className="ust-levha grid h-11 w-11 place-items-center rounded-2xl text-2xl leading-none font-black text-amber-100 disabled:opacity-40"
         >
@@ -1186,7 +1132,7 @@ export default function KoyHaritasi({ baslangic }) {
         </button>
         <button
           type="button"
-          onClick={() => zoomRef.current.merkez?.(1 / 1.35)}
+          onClick={() => (resimli ? zoomRef.current.merkez?.(1 / 1.35) : koy3Ref.current?.yakinlastir(1 / 1.45))}
           aria-label="Haritayı uzaklaştır"
           className="ust-levha grid h-11 w-11 place-items-center rounded-2xl text-2xl leading-none font-black text-amber-100"
         >
@@ -1194,11 +1140,11 @@ export default function KoyHaritasi({ baslangic }) {
         </button>
         <button
           type="button"
-          onClick={() => zoomRef.current.tumunuGor?.()}
-          aria-label="Tüm haritayı gör"
+          onClick={() => (resimli ? zoomRef.current.tumunuGor?.() : koy3Ref.current?.tumunuGor())}
+          aria-label={!resimli && koyUzaklik === "uzak" ? "Karakterime dön" : "Tüm haritayı gör"}
           className="ust-levha flex h-11 min-w-11 items-center justify-center rounded-2xl px-3 text-xs font-black text-amber-100 kisa:px-0! kisa:text-xl"
         >
-          <span className="kisa:hidden">Tümünü gör</span>
+          <span className="kisa:hidden">{!resimli && koyUzaklik === "uzak" ? "Bana dön" : "Tümünü gör"}</span>
           <span aria-hidden="true" className="hidden kisa:inline">⤢</span>
         </button>
       </div>
