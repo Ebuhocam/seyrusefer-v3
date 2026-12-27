@@ -154,6 +154,9 @@ export function useOyun(baslangic) {
     return j?.sonuc ?? null;
   };
 
+  // Mektep'teki İlim Yolu: 10 soruluk turun cevapları (sonuç ekranda gösterilir)
+  const ilimTuru = async (level, cevaplar) => (await gonder({ eylem: "ilimTuru", level, cevaplar }))?.sonuc ?? null;
+
   const tasAvi = async (oran) => {
     const j = await gonder({ eylem: "tasAvi", oran });
     if (j?.sonuc?.mesaj) setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
@@ -310,6 +313,7 @@ export function useOyun(baslangic) {
     evEsyasi,
     koyuGenislet,
     vakifEseriKur,
+    ilimTuru,
     ormanKesif,
     ormanAgacKes,
     uretimEtkilesim,

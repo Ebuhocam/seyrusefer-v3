@@ -6,6 +6,7 @@ import { KARAKTERLER, KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
 import { levelGorevTanimlari, oyunGunu } from "@/lib/oyun/gorevler";
 import { esyaPaketAc, esyaPaketle } from "@/lib/oyun/evEsyalari";
 import { genislemePaketAc, genislemePaketle } from "@/lib/oyun/genisleme";
+import { yildizPaketAc, yildizPaketle } from "@/lib/oyun/ilimYolu";
 
 const BOS_NAMAZ = { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0 };
 
@@ -127,6 +128,11 @@ export async function durumOku(kullaniciId) {
   const evEsyalari = esyaPaketAc(esyaSatiri?.envanter, esyaSatiri?.son_toplama);
   // Köy genişletme: açık bölgeler ve kurulan vakıf eserleri (genisleme.js paketler)
   const genisleme = genislemePaketAc(tumKaynakSatirlari.koy_genislik?.envanter, tumKaynakSatirlari.koy_eserler?.envanter);
+  // İlim Yolu: envanter = durakların yıldızları (her durağa bir basamak), son_toplama = son turun günü
+  const ilimYolu = {
+    yildizlar: yildizPaketAc(tumKaynakSatirlari.ilim_yolu?.envanter),
+    sonGun: Number(tumKaynakSatirlari.ilim_yolu?.son_toplama ?? 0),
+  };
   // Taş Ocağı oyun sırası: envanter 1 = kırma, 2 = yakalama; son_toplama = oynandığı TR gün numarası
   const madenModSatir = tumKaynakSatirlari.maden_mod;
   const madenMod = madenModSatir?.son_toplama
@@ -185,6 +191,7 @@ export async function durumOku(kullaniciId) {
     komsuEvleri,
     evEsyalari,
     genisleme,
+    ilimYolu,
     puan,
     puanHafta,
     gorevIlerlemesi: Object.fromEntries(
@@ -322,6 +329,17 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
                ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?2, son_toplama = ?3`
             )
             .bind(kullaniciId, esya.secili, esya.sahip),
+        ]
+      : []),
+    // İlim Yolu'nda hiç tur bitirmemiş öğrenci için satır yazılmaz
+    ...(durum.ilimYolu?.sonGun
+      ? [
+          d
+            .prepare(
+              `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, 'ilim_yolu', ?2, ?3)
+               ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?2, son_toplama = ?3`
+            )
+            .bind(kullaniciId, yildizPaketle(durum.ilimYolu.yildizlar), Number(durum.ilimYolu.sonGun)),
         ]
       : []),
     // Köyünü hiç genişletmemiş öğrenci için satır yazılmaz

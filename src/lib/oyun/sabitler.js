@@ -241,6 +241,8 @@ export const GAYRET_PUANLARI = {
   komsu: 5, // komşu evini güzelleştirmek
   bolge: 30, // köyü genişletip yeni mahalle açmak
   eser: 20, // vakıf eseri kurmak
+  ilimYildizi: 5, // İlim Yolu'nda her yeni yıldız (durak başına en çok 3)
+  ilimTuru: 5, // İlim Yolu'nda günün ilk tamamlanan turu
   misafir: 5, // köye yeni ahali yerleşmesi
   binaSeviye: 20, // bina kurma/yükseltme: hedef seviye × 20
   levelAtla: 100,

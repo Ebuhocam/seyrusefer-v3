@@ -17,6 +17,7 @@ import {
   komsuEviGuzellestir,
   koyuGenislet,
   vakifEseriKur,
+  ilimTuruBitir,
   ormanKesifYap,
   ormanAgacKes,
   uretimEtkilesim,
@@ -114,6 +115,9 @@ export async function POST(request) {
       break;
     case "gocmenTeklifEt":
       sonuc = gocmenTeklifEt(durum, simdi, Boolean(g.meydandanMi));
+      break;
+    case "ilimTuru":
+      sonuc = ilimTuruBitir(durum, g.level, g.cevaplar, simdi, ayarlar);
       break;
     case "koyuGenislet":
       sonuc = koyuGenislet(durum, g.bolge, simdi);

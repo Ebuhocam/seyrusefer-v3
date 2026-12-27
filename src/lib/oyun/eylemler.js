@@ -48,6 +48,7 @@ import {
 } from "./gorevler";
 import { koyDavalariListesi, gocmenDurumu } from "./hikayeler";
 import { BOS_GENISLEME, ESER_HUZUR, GENISLEME_HUZUR, PARSEL_SAYISI, bolgeBilgisi, eserBilgisi } from "./genisleme";
+import { YILDIZ_ODULU, durakAcikMi, turuDegerlendir, yildizHesapla } from "./ilimYolu";
 
 const SAAT_MS = 60 * 60 * 1000;
 const BOS_NAMAZ = { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0 };
@@ -86,6 +87,7 @@ export function baslangicDurumu(simdi, cinsiyet = "erkek", karakter = null) {
     cozulenDavalar: [],
     sonGocmenKontrol: 0,
     genisleme: BOS_GENISLEME,
+    ilimYolu: { yildizlar: {}, sonGun: 0 },
     gorevlerTamam: false,
     gorevIlerlemesi: {},
     bugunNamaz: { ...BOS_NAMAZ },
@@ -734,6 +736,37 @@ const bedelOde = (envanter, bedel) => {
   for (const [k, m] of Object.entries(bedel)) yeni[k] = (yeni[k] ?? 0) - m;
   return yeni;
 };
+
+/** İlim Yolu: bir durağın 10 soruluk turu. cevaplar = [[soruNo, seçilen şık], …] (ilk verilen cevaplar) */
+export function ilimTuruBitir(d, level, cevaplar, simdi = Date.now(), ayarlar = null) {
+  const l = Number(level);
+  const hadisGorevi = levelGorevTanimlari(l, ayarlar).find((t) => t.kod === "hadis") ?? null;
+  if (!durakAcikMi(d, l, hadisGorevi)) return { hata: "Bu durak henüz açılmadı." };
+  const dogru = turuDegerlendir(l, cevaplar);
+  if (dogru === null) return { hata: "Cevaplar okunamadı, turu yeniden dene." };
+  const yildiz = yildizHesapla(dogru);
+  if (!yildiz) return { hata: "Kandiller söndü; bu tur sayılmadı." };
+  const eski = d.ilimYolu ?? { yildizlar: {}, sonGun: 0 };
+  const onceki = eski.yildizlar[l] ?? 0;
+  const yeni = Math.max(0, yildiz - onceki);
+  const bugun = trGunNo(simdi);
+  const gununIlki = eski.sonGun !== bugun;
+  const odul = {};
+  const envanter = { ...d.envanter };
+  if (yeni) {
+    for (const [k, m] of Object.entries(YILDIZ_ODULU)) {
+      if (!kaynakAcikMi(k, d.level)) continue;
+      odul[k] = m * yeni;
+      envanter[k] = (envanter[k] ?? 0) + odul[k];
+    }
+  }
+  const puan = yeni * GAYRET_PUANLARI.ilimYildizi + (gununIlki ? GAYRET_PUANLARI.ilimTuru : 0);
+  const durum = { ...d, envanter, ilimYolu: { yildizlar: { ...eski.yildizlar, [l]: Math.max(onceki, yildiz) }, sonGun: bugun } };
+  return {
+    durum: puan ? puanEkle(durum, puan, simdi) : durum,
+    sonuc: { level: l, dogru, yildiz, yeniYildiz: yeni, odul, puan, gununIlki },
+  };
+}
 
 /** Köyün sisli bir bölgesini açar: yeni mahalle kurulur */
 export function koyuGenislet(d, bolgeId, simdi = Date.now()) {

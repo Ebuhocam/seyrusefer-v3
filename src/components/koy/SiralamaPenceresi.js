@@ -11,6 +11,8 @@ const PUAN_REHBERI = [
   { ikon: "🪓", metin: "Kurumuş ağaç devirmek", puan: `${GAYRET_PUANLARI.agacKes} / ağaç` },
   { ikon: "⛏️", metin: "Taş Ocağı'nda kaya kırmak", puan: `${GAYRET_PUANLARI.kayaKir} / kaya` },
   { ikon: "📜", metin: "Görev (hadis, video, sınav, dava, namaz, aile)", puan: `${GAYRET_PUANLARI.gorev}` },
+  { ikon: "🏮", metin: "İlim Yolu'nda yeni yıldız kazanmak", puan: `${GAYRET_PUANLARI.ilimYildizi} / yıldız` },
+  { ikon: "🏮", metin: "İlim Yolu'nda günün ilk turunu bitirmek", puan: `${GAYRET_PUANLARI.ilimTuru}` },
   { ikon: "📚", metin: "Ders Köşesi'nde 30 dk çalışmak", puan: `${GAYRET_PUANLARI.ders}` },
   { ikon: "📬", metin: "Haberci'den mektubu almak", puan: `${GAYRET_PUANLARI.mektup}` },
   { ikon: "🏡", metin: "Komşu evini güzelleştirmek", puan: `${GAYRET_PUANLARI.komsu}` },

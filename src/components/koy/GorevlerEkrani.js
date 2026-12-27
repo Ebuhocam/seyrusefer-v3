@@ -1,4 +1,5 @@
 "use client";
+import IlimYoluOyunu from "./IlimYoluOyunu";
 import { ozanSesiyleOku } from "./ses";
 import YoutubeOynatici, { youtubeKimligi } from "./YoutubeOynatici";
 import { useEffect, useRef, useState } from "react";
@@ -1845,7 +1846,7 @@ export function BinaIciGorunumu({ binaId, oyun, baslangicSekme = null }) {
     const aktif = sekme ?? "hadis";
     return (
       <div className="space-y-3">
-        <div className="grid grid-cols-3 rounded-xl bg-stone-950/70 p-1 text-xs font-bold">
+        <div className="grid grid-cols-4 rounded-xl bg-stone-950/70 p-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => setSekme("hadis")}
@@ -1867,7 +1868,15 @@ export function BinaIciGorunumu({ binaId, oyun, baslangicSekme = null }) {
           >
             ✍️ Sınav
           </button>
+          <button
+            type="button"
+            onClick={() => setSekme("ilim")}
+            className={`rounded-lg py-2 ${aktif === "ilim" ? "bg-amber-500 text-stone-900" : "text-amber-200/70"}`}
+          >
+            🏮 İlim Yolu
+          </button>
         </div>
+        {aktif === "ilim" && <IlimYoluOyunu oyun={oyun} />}
         {aktif === "hadis" && <HadisKutusu oyun={oyun} />}
         {aktif === "video" && <VideoKutusu oyun={oyun} />}
         {aktif === "sinav" && <SinavKutusu oyun={oyun} />}

@@ -27,12 +27,13 @@ const S = await import(new URL("sabitler.js", kok));
 const G = await import(new URL("gorevler.js", kok));
 const H = await import(new URL("hikayeler.js", kok));
 const EV = await import(new URL("evEsyalari.js", kok));
+const IY = await import(new URL("ilimYolu.js", kok));
 const GN = await import(new URL("genisleme.js", kok));
 
 const SAAT = 3600_000;
 const GUN = 24 * SAAT;
 
-function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, koyAc = false, tohum = 1, sessiz = true } = {}) {
+function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, koyAc = false, ilim = false, tohum = 1, sessiz = true } = {}) {
   // Tekrarlanabilir rastgelelik
   let t = tohum;
   Math.random = () => ((t = (t * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -151,6 +152,13 @@ function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, koyAc = fals
       }
     }
 
+    // --- 9) İlim Yolu: açık bütün durakları tam puanla bitirir (ödülün en cömert hâli)
+    if (ilim) {
+      for (let l = 1; l <= d.level; l++) {
+        if ((d.ilimYolu?.yildizlar?.[l] ?? 0) < 3) dene(E.ilimTuruBitir(d, l, IY.ILIM_SORULARI[l].slice(0, IY.TUR_SORU_SAYISI).map((q) => [q.no, q.dogru]), simdi));
+      }
+    }
+
     const son = d.level === S.LEVELLAR.length;
     const l = K.levelDurumu(d.level, d.binalar);
     if (son && l.binalarTamam && G.tumLevelGorevleriTamamMi(d.level, d.gorevIlerlemesi)) {
@@ -175,6 +183,7 @@ const senaryolar = [
   { ad: "İşçi kullanmayan ve her şeyi ev eşyasına harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: false, esyaAl: true }, enAz: 55, enCok: 150 },
   { ad: "Eline geçen her şeyi köy genişletmeye harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: true, koyAc: true }, enAz: 55, enCok: 110 },
   { ad: "Her şeyi hem eşyaya hem köy genişletmeye harcayan, işçi kullanmayan öğrenci", ayar: { devamsizlik: 7, isciKullan: false, esyaAl: true, koyAc: true }, enAz: 55, enCok: 165 },
+  { ad: "Her gün giren ve İlim Yolu'nun bütün yıldızlarını toplayan öğrenci", ayar: { devamsizlik: 0, isciKullan: true, ilim: true }, enAz: 45, enCok: 85 },
 ];
 
 // İsteğe bağlı: yalnız seçilen senaryolar (ör. "npm run denge -- 7 8"); bütünü için sayı verilmez
