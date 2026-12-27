@@ -18,7 +18,7 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - `public/sw.js` ve `public/service-worker.js`: eski sürümün service worker'ını ve önbelleğini temizleyip kendini kaldıran betik. Eski kullanıcılar temizlenene kadar kalsın.
 
 ## Alınan tasarım kararları (17 Kasım)
-- **Ekonomi:** Bina bedelleri ~24 birim/gün/kaynak üretime göre yeniden dengelendi; 10 level ≈ 7–11 hafta. **`npm run denge`** (scripts/denge-testi.mjs) 4 öğrenci tipini gerçek kurallarla 10 level oynatır; bedel/görev değişince mutlaka çalıştır, "Tüm senaryolar oynanabilir ✓" bitmeli.
+- **Ekonomi:** Bina bedelleri ~24 birim/gün/kaynak üretime göre yeniden dengelendi; 10 level ≈ 7–11 hafta. **`npm run denge`** (scripts/denge-testi.mjs) 6 öğrenci tipini gerçek kurallarla 10 level oynatır; bedel/görev değişince mutlaka çalıştır, "Tüm senaryolar oynanabilir ✓" bitmeli.
 - **👥 İnsan harcanmaz**, "köyde en az N kişi" şartıdır (`SART_KAYNAKLARI`).
 - **Taş ocağı her 20 saatte dolar** (`NOKTA_DOLUM_SAAT`); tarla 16 Aralık'tan beri ek-topla-çürü döngüsüyle çalışır (aşağıda). **İşçi hız değil verim verir:** yeni işçi, *bir sonraki ekimden* itibaren +%25; hazır bekleyen ürünü büyütmez (ilk gün Kıraathane'ye ulaşılamasın diye; ilk gün en fazla ~74 mahsul). Ekim anındaki işçi sayısı `sahaDurumu.tarlaIsci / madenIsci` içinde, D1'de `saha_*` satırlarının `envanter` sütununda saklanır.
 - Yeni üretim alanı açılınca (ör. Lv2 Taş Ocağı) köye bedava bir usta gelir (tıkanmayı önler).
@@ -127,4 +127,15 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - **Ölçüm (Intel UHD 620, eski/yeni dönüşümlü):** kare başına çizim emri 431–455 → 90; işlemci süresi ~13 ms → 3–5 ms; toplam kare süresi eskiyle aynı düzeyde (eski 16,4–17,9 ms, yeni 14,7–17,8 ms). Gerçek telefonda henüz ölçülmedi.
 - **Dokular:** `public/assets/dokular/` (Poly Haven, CC0; kaynak listesi `KAYNAK.txt`). Toplam ~1,2 MB, yalnız meydan açılınca iner.
 - **Yayın:** Hoca'nın onayıyla 27 Aralık'ta `master` dalına gönderildi (veritabanı geçişi yok). Sorun çıkarsa bir önceki canlı sürüm: `a37e129`.
-- **Sıradaki (Hoca ile kararlaştırıldı):** Kendi Evim aynı araçlarla 3B oda olacak: öğrencinin gözünden bakış; eşya seçimi sabit yerlere (halı, sedir, ocak, raf…); eşya odun/taş/mahsulle alınır, levelle açılır, **Gayret Puanı vermez**. Ardından komşu evleri. Her adım önce Hoca'ya gösterilir, onaysız yayınlanmaz.
+
+## 27 Aralık 2026 (2) — Kendi Evim 3B oda oldu
+- **Ne değişti:** Kendi Evim → "🚪 Ev İçi" artık öğrencinin gözünden gezilen 3B bir oda. Yürüme çubuğu / WASD / yere dokunma; eşyaya dokununca yanına yürür. Mektup sofranın üstünde durur; mektup adımları, Aile Sofrası Oyunları ve Ders Köşem aynen çalışır. 3B açılamayan cihazda eski resimli ev görünür.
+- **🛋️ Evini Döşe:** 11 yer × 4 seçenek (ilki bedava): halı, sedir, ocak, perde, kandil, sofra, ders masası, duvar rafı, duvar süsü, pencere köşesi, duvar boyası. Denemek bedava, "Satın Al" deyince ödenir; alınan eşya arasında bedava geçiş yapılır. Level 1–10 arası açılır. **Gayret Puanı ve huzur vermez.** 33 eşyanın toplamı: 378 mahsul, 442 odun, 290 taş.
+- **Kurallar:** `src/lib/oyun/evEsyalari.js` (sunucu aynı dosyayla denetler; `/api/oyun` → `evEsyasi`). Kayıt `kaynaklar` tablosunda `ev_esyalari` satırı (envanter = seçilenler, son_toplama = sahip olunanlar); veritabanı geçişi YOK. **Yerlerin ve seçeneklerin sırası kayıt numarasıdır: yalnız sona ekle, sıra değiştirme.**
+- **Dosyalar:** `KendiEvimSahnesi.js` (ekran), `EvOdasi3D.js` (hareket, dokunma, çizim), `EsyaSecimPaneli.js` (alt panel), `ev3d/` → `oda.js` (duvar, pencere, ışık), `esyalar.js` (44 eşya modeli), `malzemeler.js`, `yol.js` (eşyaların çevresinden dolaşan yol). Meydanla ortak: `sahneTemeli.js`, `YurumeCubugu.js`, `meydan3d/araclar.js`.
+- **Yeni eşya eklerken:** `evEsyalari.js` listesi ile `ESYA_YAPICILARI` aynı sırada olmalı; büyük eşya `ek.engel(...)` ile yer kapladığını bildirmeli. Yalnız Windows 10'da da görünen eski emojiler kullanılmalı.
+- **Ölçüm (Hoca'nın bilgisayarı, telefon boyutu taklit edilerek):** oda + eşyalar 0,15–0,2 sn'de kurulur; en dolu oda 50–59 çizim emri, 58–72 bin üçgen; ekran akışı kare başına 1–4 ms. Gerçek telefonda henüz ölçülmedi.
+- **Denge:** `npm run denge`e her şeyini eşyaya harcayan iki öğrenci eklendi: düzenli öğrenci 59 → 67 gün, işçi kullanmayan 130 → 149 gün; tıkanma yok.
+- **Besmele levhası** (`public/assets/dokular/besmele.webp`) Windows'un Arabic Typesetting yazı tipindeki ﷽ işaretinden üretildi; Hoca'nın gözüyle de kontrol edilmeli.
+- **Yayın:** Hoca'nın onayıyla 27 Aralık'ta `master` dalına gönderildi (veritabanı geçişi yok). Sorun çıkarsa bir önceki canlı sürüm: `14cdbee`.
+- **Sıradaki:** Komşu evleri aynı sisteme geçecek (Hoca başla deyince). Her adım önce Hoca'ya gösterilir, onaysız yayınlanmaz.

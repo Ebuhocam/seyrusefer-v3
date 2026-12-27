@@ -34,7 +34,8 @@ import {
   OzelGorevKutusu,
   BinaIciGorunumu,
 } from "./GorevlerEkrani";
-import { EvIciSahnesi, KoyMeydaniSahnesi, UretimSahnesi } from "./MekanSahnesi";
+import { KoyMeydaniSahnesi, UretimSahnesi } from "./MekanSahnesi";
+import KendiEvimSahnesi from "./KendiEvimSahnesi";
 import { BirlikPaneli } from "./BirlikVeFetihEkrani";
 
 const MEKAN_IKONLARI = {
@@ -472,7 +473,7 @@ function BinaIcerik({ id, oyun, onSecimDegistir, kapat }) {
                   : "text-amber-100 hover:bg-stone-800"
               }`}
             >
-              {tanim.konut && id !== "kendi_evim" ? "🏘️ Komşuyu Ziyaret Et" : tanim.konut ? "🚪 2D Ev İçi" : `🚪 ${tanim.ad} İçi`}
+              {tanim.konut && id !== "kendi_evim" ? "🏘️ Komşuyu Ziyaret Et" : tanim.konut ? "🚪 Ev İçi" : `🚪 ${tanim.ad} İçi`}
             </button>
             <button
               type="button"
@@ -502,11 +503,9 @@ function BinaIcerik({ id, oyun, onSecimDegistir, kapat }) {
         tanim.konut && id !== "kendi_evim" ? (
           <KomsuEviTasarim binaId={id} oyun={oyun} />
         ) : tanim.konut ? (
-          <EvIciSahnesi
-            binaId={id}
+          <KendiEvimSahnesi
             oyun={oyun}
             onSecimDegistir={onSecimDegistir}
-            onYukseltmeAc={() => setGorunum("insa")}
           />
         ) : id === "sosyalmeydan" ? (
           <KoyMeydaniSahnesi oyun={oyun} />

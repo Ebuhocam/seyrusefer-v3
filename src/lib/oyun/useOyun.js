@@ -126,6 +126,16 @@ export function useOyun(baslangic) {
     return j?.sonuc ?? null;
   };
 
+  // Kendi Evim: eşyayı yerine koy (satinAl: bedelini öde ve al)
+  const evEsyasi = async (yer, secenek, satinAl = false) => {
+    const j = await gonder({ eylem: "evEsyasi", yer, secenek, satinAl });
+    if (j?.sonuc?.yeni) {
+      setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
+      sesCal("insa");
+    }
+    return j?.sonuc ?? null;
+  };
+
   const tasAvi = async (oran) => {
     const j = await gonder({ eylem: "tasAvi", oran });
     if (j?.sonuc?.mesaj) setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
@@ -279,6 +289,7 @@ export function useOyun(baslangic) {
     ormanHepsiniTopla,
     tasAvi,
     komsuEviGuzellestir,
+    evEsyasi,
     ormanKesif,
     ormanAgacKes,
     uretimEtkilesim,

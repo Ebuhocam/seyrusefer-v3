@@ -50,10 +50,10 @@ export function dokuKutuphanesi({ kabartma, anizotropi, bitince }) {
   };
 
   return {
-    al(ad) {
+    al(ad, yedekRenk = ORTALAMA[ad], { renkVar = true, kabartmaVar = true } = {}) {
       return {
-        map: yukle(`${ad}.webp`, ORTALAMA[ad], true),
-        normalMap: kabartma ? yukle(`${ad}_n.webp`, "#8080ff", false) : null,
+        map: renkVar ? yukle(`${ad}.webp`, yedekRenk, true) : null,
+        normalMap: kabartma && kabartmaVar ? yukle(`${ad}_n.webp`, "#8080ff", false) : null,
       };
     },
     ekle(t) {
@@ -68,7 +68,7 @@ export function dokuKutuphanesi({ kabartma, anizotropi, bitince }) {
   };
 }
 
-function tuvalDokusu(c, { tekrar = false, anizotropi = 4 } = {}) {
+export function tuvalDokusu(c, { tekrar = false, anizotropi = 4 } = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anizotropi;
@@ -76,7 +76,7 @@ function tuvalDokusu(c, { tekrar = false, anizotropi = 4 } = {}) {
   return t;
 }
 
-function yildizYolu(ctx, x, y, r, uc = 8, ic = 0.765, don = 0) {
+export function yildizYolu(ctx, x, y, r, uc = 8, ic = 0.765, don = 0) {
   ctx.beginPath();
   for (let i = 0; i < uc * 2; i++) {
     const a = don + (i / (uc * 2)) * Math.PI * 2;
@@ -499,10 +499,9 @@ function ruzgarEkle(mat, { zaman, gunesYon, siddet, gecirgen, koktenSallan, anah
   return mat;
 }
 
-export function malzemeKutuphanesi({ dokular, profilAd, zaman, gunesYon }) {
-  const hafif = profilAd === "dusuk";
-  // Zayıf cihazda ucuz ışık modeli (Lambert); diğerlerinde yansımalı gerçekçi malzeme
-  const yap = ({ map = null, normalMap = null, kabart = 1, roughness = 0.85, metalness = 0, ...diger }) => {
+/** Zayıf cihazda ucuz ışık modeli (Lambert); diğerlerinde yansımalı gerçekçi malzeme */
+export function malzemeYapici(hafif) {
+  return ({ map = null, normalMap = null, kabart = 1, roughness = 0.85, metalness = 0, ...diger }) => {
     if (hafif) {
       delete diger.envMapIntensity;
       return new THREE.MeshLambertMaterial({ map, vertexColors: true, ...diger });
@@ -511,6 +510,11 @@ export function malzemeKutuphanesi({ dokular, profilAd, zaman, gunesYon }) {
     if (normalMap) m.normalScale.set(kabart, kabart);
     return m;
   };
+}
+
+export function malzemeKutuphanesi({ dokular, profilAd, zaman, gunesYon }) {
+  const hafif = profilAd === "dusuk";
+  const yap = malzemeYapici(hafif);
   const E = (t) => dokular.ekle(t);
   const yaprakMap = E(yaprakDokusu());
   const otMap = E(otDokusu(false));

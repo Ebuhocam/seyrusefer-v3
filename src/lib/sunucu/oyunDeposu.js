@@ -4,6 +4,7 @@ import { gecmisPuanEkle } from "./gayretPuani";
 import { baslangicDurumu } from "@/lib/oyun/eylemler";
 import { KARAKTERLER, KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
 import { levelGorevTanimlari, oyunGunu } from "@/lib/oyun/gorevler";
+import { esyaPaketAc, esyaPaketle } from "@/lib/oyun/evEsyalari";
 
 const BOS_NAMAZ = { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0 };
 
@@ -120,6 +121,9 @@ export async function durumOku(kullaniciId) {
     const v = Number(tumKaynakSatirlari[`komsu_${evId}`]?.envanter ?? 0);
     if (v > 0) komsuEvleri[evId] = { yatak: v % 4, mutfak: Math.floor(v / 4) % 4, banyo: Math.floor(v / 16) % 4 };
   }
+  // Kendi Evim eşyaları: envanter = seçilenler, son_toplama = sahip olunanlar (evEsyalari.js paketler)
+  const esyaSatiri = tumKaynakSatirlari.ev_esyalari;
+  const evEsyalari = esyaPaketAc(esyaSatiri?.envanter, esyaSatiri?.son_toplama);
   // Taş Ocağı oyun sırası: envanter 1 = kırma, 2 = yakalama; son_toplama = oynandığı TR gün numarası
   const madenModSatir = tumKaynakSatirlari.maden_mod;
   const madenMod = madenModSatir?.son_toplama
@@ -176,6 +180,7 @@ export async function durumOku(kullaniciId) {
     mektupNo,
     madenMod,
     komsuEvleri,
+    evEsyalari,
     puan,
     puanHafta,
     gorevIlerlemesi: Object.fromEntries(
@@ -195,6 +200,7 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
   const bugun = oyunGunu(simdi);
   const tanimlar = Object.fromEntries(levelGorevTanimlari(durum.level, ayarlar).map((t) => [t.kod, t]));
   const n = durum.bugunNamaz ?? BOS_NAMAZ;
+  const esya = esyaPaketle(durum.evEsyalari);
   const mutluluk = Math.min(100, Math.max(0, Number(durum.mutluluk ?? 60)));
   const insanSayisi = Math.max(0, Number(durum.envanter?.insan ?? 5));
   const cozulenJson = JSON.stringify(Array.isArray(durum.cozulenDavalar) ? durum.cozulenDavalar : []);
@@ -302,6 +308,17 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
         )
         .bind(kullaniciId, `komsu_${evId}`, kod);
     }),
+    // Hiç eşya almamış öğrenci için satır yazılmaz
+    ...(esya.sahip > 0
+      ? [
+          d
+            .prepare(
+              `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, 'ev_esyalari', ?2, ?3)
+               ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?2, son_toplama = ?3`
+            )
+            .bind(kullaniciId, esya.secili, esya.sahip),
+        ]
+      : []),
     d
       .prepare(
         `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, 'oyuncu_karakter', ?2, ?3)

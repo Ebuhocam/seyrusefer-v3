@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // =============================================================
-// 3B sahne araçları (meydan; ileride ev içi de kullanacak)
+// 3B sahne araçları (meydan3d ve ev3d ortak kullanır)
 // Ana fikir: aynı malzemeyi kullanan yüzlerce parça TEK modelde birleştirilir.
 // Ekran kartına giden çizim emri sayısı böylece yüzlerden onlara iner.
 // =============================================================

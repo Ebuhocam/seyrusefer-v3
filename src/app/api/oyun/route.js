@@ -4,6 +4,7 @@ import { durumGetir, durumOku, durumYaz, oyunSaati } from "@/lib/sunucu/oyunDepo
 import { oyunAyarlariniGetir, tesvikOdulunuKontrolEt } from "@/lib/sunucu/ayarlarDeposu";
 import { govde, hata, oturumZorunlu, oyunYaniti } from "@/lib/sunucu/api";
 import { oyunGunu } from "@/lib/oyun/gorevler";
+import { evEsyasiSec } from "@/lib/oyun/evEsyalari";
 import {
   topla,
   isciAta,
@@ -72,6 +73,9 @@ export async function POST(request) {
       break;
     case "komsuEviGuzellestir":
       sonuc = komsuEviGuzellestir(durum, g.evId, g.oda, simdi);
+      break;
+    case "evEsyasi":
+      sonuc = evEsyasiSec(durum, g.yer, g.secenek, g.satinAl === true);
       break;
     case "ormanKesif":
       sonuc = ormanKesifYap(durum, g.bolgeId, simdi);

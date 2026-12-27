@@ -26,11 +26,12 @@ const K = await import(new URL("kurallar.js", kok));
 const S = await import(new URL("sabitler.js", kok));
 const G = await import(new URL("gorevler.js", kok));
 const H = await import(new URL("hikayeler.js", kok));
+const EV = await import(new URL("evEsyalari.js", kok));
 
 const SAAT = 3600_000;
 const GUN = 24 * SAAT;
 
-function oyna({ devamsizlik = 7, isciKullan = true, tohum = 1, sessiz = true } = {}) {
+function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, tohum = 1, sessiz = true } = {}) {
   // Tekrarlanabilir rastgelelik
   let t = tohum;
   Math.random = () => ((t = (t * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -132,6 +133,15 @@ function oyna({ devamsizlik = 7, isciKullan = true, tohum = 1, sessiz = true } =
       }
     }
 
+    // --- 7) Kendi Evim: gücü yeten her eşyayı hiç düşünmeden hemen alır (en savurgan hâl)
+    if (esyaAl) {
+      for (const yer of EV.EV_YERLERI) {
+        for (let i = 1; i < yer.secenekler.length; i++) {
+          if (EV.esyaBilgisi(d, yer.id, i).alinabilir) dene(EV.evEsyasiSec(d, yer.id, i, true));
+        }
+      }
+    }
+
     const son = d.level === S.LEVELLAR.length;
     const l = K.levelDurumu(d.level, d.binalar);
     if (son && l.binalarTamam && G.tumLevelGorevleriTamamMi(d.level, d.gorevIlerlemesi)) {
@@ -144,7 +154,7 @@ function oyna({ devamsizlik = 7, isciKullan = true, tohum = 1, sessiz = true } =
       return { tikandi: true, level: d.level, gun, eksikGorev: eksik, hedefler: l.hedefler, envanter: d.envanter, levelGunleri };
     }
   }
-  return { tikandi: false, toplamGun: gun, levelGunleri, envanter: d.envanter, isciler: d.isciler, kayit };
+  return { tikandi: false, toplamGun: gun, levelGunleri, envanter: d.envanter, isciler: d.isciler, esya: EV.evEsyaSayisi(d.evEsyalari), kayit };
 }
 
 const senaryolar = [
@@ -152,6 +162,8 @@ const senaryolar = [
   { ad: "Her gün giren öğrenci", ayar: { devamsizlik: 0, isciKullan: true }, enAz: 50, enCok: 85 },
   { ad: "İşçi görevlendirmeyi hiç keşfetmeyen öğrenci", ayar: { devamsizlik: 7, isciKullan: false }, enAz: 55, enCok: 135 },
   { ad: "3 günde 1 girmeyen öğrenci", ayar: { devamsizlik: 3, isciKullan: true }, enAz: 60, enCok: 150 },
+  { ad: "Eline geçen her şeyi ev eşyasına harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: true, esyaAl: true }, enAz: 55, enCok: 110 },
+  { ad: "İşçi kullanmayan ve her şeyi ev eşyasına harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: false, esyaAl: true }, enAz: 55, enCok: 150 },
 ];
 
 let hata = false;
@@ -167,7 +179,7 @@ for (const s of senaryolar) {
     const uygun = r.toplamGun >= s.enAz && r.toplamGun <= s.enCok;
     if (!uygun) hata = true;
     console.log(
-      `  ${uygun ? "✓" : "✗"} ${r.toplamGun} gün (≈${(r.toplamGun / 7).toFixed(1)} hafta) | level başına gün: ${Object.values(r.levelGunleri).join(" · ")}`
+      `  ${uygun ? "✓" : "✗"} ${r.toplamGun} gün (≈${(r.toplamGun / 7).toFixed(1)} hafta) | level başına gün: ${Object.values(r.levelGunleri).join(" · ")}${s.ayar.esyaAl ? ` | eşya: ${JSON.stringify(r.esya)}` : ""}`
     );
   }
 }

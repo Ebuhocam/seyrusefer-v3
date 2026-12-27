@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { grafikProfili } from "./grafikProfili";
+import { aciFarkiNormalize, kareZamanlayiciOlustur, yazilimGlTespit, zamanOlcerKur } from "./sahneTemeli";
+import YurumeCubugu from "./YurumeCubugu";
 import { gurultu } from "./meydan3d/araclar";
 import { meydaniKur } from "./meydan3d/meydan";
 
@@ -36,102 +38,6 @@ const ENGEL_DAIRELERI = [
   { x: 4.0, z: -1.3, r: 1.3 }, // Sohbet Sediri
   { x: -0.4, z: -7.6, r: 1.25 }, // Duyuru Kürsüsü ve Sancaklar
 ];
-
-function yazilimGlTespit(gl) {
-  try {
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    const param = dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || "");
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return false;
-  }
-}
-
-function kareZamanlayiciOlustur(gl, yazilimGl) {
-  let rafId = 0;
-  let timerId = 0;
-  let durdu = false;
-  let sonCizim = 0;
-  const gl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext ? gl : null;
-
-  const sonraki = (fn) => {
-    if (durdu) return;
-    if (!yazilimGl) {
-      const fps = grafikProfili().fps;
-      if (fps >= 60) {
-        rafId = requestAnimationFrame(fn);
-        return;
-      }
-      // Telefonda 30 kare/sn
-      const aralik = 1000 / fps - 2;
-      const bekle = (t) => {
-        if (durdu) return;
-        if (t - sonCizim >= aralik) {
-          sonCizim = t;
-          fn(t);
-          return;
-        }
-        rafId = requestAnimationFrame(bekle);
-      };
-      rafId = requestAnimationFrame(bekle);
-      return;
-    }
-    if (gl2) {
-      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl2.flush();
-      const yokla = () => {
-        if (durdu) {
-          gl2.deleteSync(sync);
-          return;
-        }
-        const durum = gl2.clientWaitSync(sync, 0, 0);
-        if (durum === gl2.TIMEOUT_EXPIRED) {
-          timerId = window.setTimeout(yokla, 14);
-          return;
-        }
-        gl2.deleteSync(sync);
-        timerId = window.setTimeout(fn, 75);
-      };
-      timerId = window.setTimeout(yokla, 14);
-    } else {
-      timerId = window.setTimeout(fn, 80);
-    }
-  };
-
-  const iptal = () => {
-    durdu = true;
-    cancelAnimationFrame(rafId);
-    clearTimeout(timerId);
-  };
-
-  return { sonraki, iptal };
-}
-
-function aciFarkiNormalize(hedef, mevcut) {
-  let fark = (hedef - mevcut) % (Math.PI * 2);
-  if (fark > Math.PI) fark -= Math.PI * 2;
-  if (fark < -Math.PI) fark += Math.PI * 2;
-  return fark;
-}
-
-
-// THREE.Clock yerine THREE.Timer (sekme gizlenince dt sıçramaz)
-function zamanOlcerKur() {
-  const timer = new THREE.Timer();
-  timer.connect(document);
-  return {
-    guncelle() {
-      timer.update();
-      return THREE.MathUtils.clamp(timer.getDelta(), 0.001, 0.12);
-    },
-    gecen: () => timer.getElapsed(),
-    birak() {
-      timer.disconnect();
-      timer.dispose();
-    },
-  };
-}
 
 function tuvalYap(w, h) {
   const c = document.createElement("canvas");
@@ -320,7 +226,6 @@ export default function KoyMeydani3DSahnesi({
 
   // Joystick durumu
   const joystickRef = useRef({ aktif: false, pointerId: null, dx: 0, dy: 0 });
-  const [joyTopuz, setJoyTopuz] = useState({ x: 0, y: 0, aktif: false });
   const [yakinHedef, setYakinHedef] = useState(null); // "misafir" | "cinar" | "cesme" | null
   const [otoYuruyusBilgi, setOtoYuruyusBilgi] = useState(null);
   const [ipucuAcik, setIpucuAcik] = useState(true);
@@ -880,49 +785,6 @@ export default function KoyMeydani3DSahnesi({
     };
   }, [gunlukOlayHazir, aktifOlayTuru]);
 
-  // ---------- MOBİL SANAL JOYSTICK OLAY İŞLEYİCİLERİ ----------
-  const joystickMerkezGuncelle = (e, tabanEl) => {
-    const rect = tabanEl.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maksR = rect.width * 0.36;
-
-    let vx = e.clientX - cx;
-    let vy = e.clientY - cy;
-    const uz = Math.hypot(vx, vy);
-    if (uz > maksR) {
-      vx = (vx / uz) * maksR;
-      vy = (vy / uz) * maksR;
-    }
-
-    joystickRef.current.dx = vx / maksR;
-    joystickRef.current.dy = vy / maksR;
-    setJoyTopuz({ x: vx, y: vy, aktif: true });
-  };
-
-  const joyBaslat = (e) => {
-    e.stopPropagation();
-    const tabanEl = e.currentTarget;
-    joystickRef.current.aktif = true;
-    joystickRef.current.pointerId = e.pointerId;
-    tabanEl.setPointerCapture?.(e.pointerId);
-    joystickMerkezGuncelle(e, tabanEl);
-  };
-
-  const joyHareket = (e) => {
-    if (!joystickRef.current.aktif || e.pointerId !== joystickRef.current.pointerId) return;
-    e.stopPropagation();
-    joystickMerkezGuncelle(e, e.currentTarget);
-  };
-
-  const joyBirak = (e) => {
-    if (!joystickRef.current.aktif || e.pointerId !== joystickRef.current.pointerId) return;
-    e.stopPropagation();
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    joystickRef.current = { aktif: false, pointerId: null, dx: 0, dy: 0 };
-    setJoyTopuz({ x: 0, y: 0, aktif: false });
-  };
-
   return (
     <div className="relative h-[64vh] min-h-[420px] max-h-[680px] kisa:h-[calc(100dvh-4.5rem)]! kisa:min-h-0! w-full overflow-hidden rounded-3xl bg-stone-950 shadow-2xl ring-2 ring-amber-500/40 select-none">
       {/* Three.js WebGL 3D Birinci Şahıs Sahnesi */}
@@ -992,41 +854,7 @@ export default function KoyMeydani3DSahnesi({
         </button>
       </div>
 
-      {/* SOL ALT: MOBİL SANAL JOYSTICK (Dokunmatik & Fare Destekli) */}
-      <div className="absolute bottom-4 left-4 z-30 flex items-center gap-3">
-        <div
-          role="slider"
-          aria-label="Yürüme Joystick Kontrolü"
-          aria-valuenow={Math.round(joyTopuz.y)}
-          tabIndex={0}
-          onPointerDown={joyBaslat}
-          onPointerMove={joyHareket}
-          onPointerUp={joyBirak}
-          onPointerCancel={joyBirak}
-          style={{ touchAction: "none" }}
-          className="ust-levha relative grid h-28 w-28 cursor-pointer place-items-center rounded-full ring-2 ring-amber-400/60"
-        >
-          <span className="pointer-events-none absolute top-1.5 text-[10px] font-black text-amber-300/75">▲</span>
-          <span className="pointer-events-none absolute bottom-1.5 text-[10px] font-black text-amber-300/75">▼</span>
-          <span className="pointer-events-none absolute left-2 text-[10px] font-black text-amber-300/75">◀</span>
-          <span className="pointer-events-none absolute right-2 text-[10px] font-black text-amber-300/75">▶</span>
-
-          <div className="pointer-events-none absolute h-14 w-14 rounded-full border border-amber-400/25 bg-stone-900/60" />
-
-          <div
-            style={{
-              transform: `translate3d(${joyTopuz.x.toFixed(1)}px, ${joyTopuz.y.toFixed(1)}px, 0)`,
-            }}
-            className={`pointer-events-none grid h-11 w-11 place-items-center rounded-full shadow-lg ring-2 transition-colors ${
-              joyTopuz.aktif
-                ? "bg-amber-400 text-stone-950 ring-white"
-                : "bg-amber-500/90 text-stone-950 ring-amber-200"
-            }`}
-          >
-            <span className="text-xs font-black">👣</span>
-          </div>
-        </div>
-      </div>
+      <YurumeCubugu joystickRef={joystickRef} />
 
       {/* SAĞ ALT: YAKINLIK ETKİLEŞİM VE HIZLI ULAŞIM DÜĞMELERİ */}
       <div className="absolute right-4 bottom-4 z-30 flex flex-col items-end gap-2">
