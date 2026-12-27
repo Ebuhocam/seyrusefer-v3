@@ -5,8 +5,8 @@
 // 3. Katman: Genel Harita (6 Stratejik Sancak Bölgesi)
 // =============================================================
 
-// ---------- ORTAOKUL SEVİYESİ 10 ÖZGÜN ÖĞRENCİ KARAKTERİ (5 ERKEK + 5 KIZ) ----------
-// Veritabanı geriye dönük indeks uyumluluğu için KARAKTER_KODLARI sırası sabittir.
+// ---------- ORTAOKUL SEVİYESİ 14 ÖZGÜN ÖĞRENCİ KARAKTERİ (5 ERKEK + 9 KIZ) ----------
+// Veritabanı geriye dönük indeks uyumluluğu için KARAKTER_KODLARI sırası sabittir (yeni karakter hep sona eklenir).
 export const KARAKTERLER = {
   ahmet: {
     id: "ahmet",
@@ -93,6 +93,47 @@ export const KARAKTERLER = {
     ikon: "🌸",
     gorsel: "/assets/karakterler/defne.webp",
   },
+  // 27 Aralık 2026'da eklenen dört karakter ("yeni" rozetiyle görünür)
+  gulfem: {
+    id: "gulfem",
+    ad: "Gülfem",
+    cinsiyet: "kiz",
+    basortulu: true,
+    yeni: true,
+    unvan: "Genç Nakkaş",
+    ikon: "🎨",
+    gorsel: "/assets/karakterler/gulfem.webp",
+  },
+  asiye: {
+    id: "asiye",
+    ad: "Asiye",
+    cinsiyet: "kiz",
+    basortulu: true,
+    yeni: true,
+    unvan: "Şifacı Talebe",
+    ikon: "🍃",
+    gorsel: "/assets/karakterler/asiye.webp",
+  },
+  erva: {
+    id: "erva",
+    ad: "Ervâ",
+    cinsiyet: "kiz",
+    basortulu: false,
+    yeni: true,
+    unvan: "Küçük Çırak",
+    ikon: "🧶",
+    gorsel: "/assets/karakterler/erva.webp",
+  },
+  hira: {
+    id: "hira",
+    ad: "Hira",
+    cinsiyet: "kiz",
+    basortulu: true,
+    yeni: true,
+    unvan: "Küçük Talebe",
+    ikon: "🌷",
+    gorsel: "/assets/karakterler/hira.webp",
+  },
 };
 
 // Eski 0..3 indeksleriyle ("alp", "celebi"->"omer", "bala", "elif") tam uyumlu dizilim
@@ -107,7 +148,18 @@ export const KARAKTER_KODLARI = [
   "zeynep",
   "meryem",
   "defne",
+  "gulfem",
+  "asiye",
+  "erva",
+  "hira",
 ];
+
+/** Seçim pencerelerindeki kısa özet: "6 Başörtülü · 3 Açık Saçlı" */
+export function kizKarakterOzeti() {
+  const kizlar = Object.values(KARAKTERLER).filter((k) => k.cinsiyet === "kiz");
+  const ortulu = kizlar.filter((k) => k.basortulu).length;
+  return `${ortulu} Başörtülü · ${kizlar.length - ortulu} Açık Saçlı`;
+}
 
 export function oyuncuKarakteriBul(karakterId, cinsiyet = "erkek") {
   if (karakterId === "celebi") return KARAKTERLER.omer;

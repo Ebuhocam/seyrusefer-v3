@@ -1,5 +1,5 @@
 "use client";
-import { KARAKTERLER } from "@/lib/oyun/sabitler";
+import { KARAKTERLER, kizKarakterOzeti } from "@/lib/oyun/sabitler";
 
 // Cinsiyet + oyun karakteri seçimi (kayıt formlarında ortak)
 export default function KarakterSecici({ cinsiyet, karakter, onCinsiyet, onKarakter }) {
@@ -34,7 +34,7 @@ export default function KarakterSecici({ cinsiyet, karakter, onCinsiyet, onKarak
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-amber-200/90">Karakterini seç (sonra da değiştirebilirsin)</span>
           <span className="text-[10px] font-semibold text-amber-300/75">
-            {cinsiyet === "kiz" ? "3 Başörtülü · 2 Açık Saçlı" : "5 Özgün Ortaokul Karakteri"}
+            {cinsiyet === "kiz" ? kizKarakterOzeti() : "5 Özgün Ortaokul Karakteri"}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">

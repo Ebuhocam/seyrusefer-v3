@@ -1,0 +1,4 @@
+Bu klasordeki dokular Poly Haven'dan (polyhaven.com) alinmistir. Lisans: CC0 (serbest kullanim, atif gerekmez).
+kaldirim = cobblestone_square, kiremit = clay_roof_tiles_02, siva = white_rough_plaster, tas_duvar = yellow_stone_wall,
+ahsap = weathered_brown_planks, kabuk = japanese_zelkova_bark, cimen = leafy_grass, kesme_tas = medieval_blocks_03
+"_n" ile bitenler ayni dokunun kabartma (normal) haritasidir.

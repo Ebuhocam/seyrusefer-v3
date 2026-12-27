@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { grafikProfili } from "./grafikProfili";
+import { gurultu } from "./meydan3d/araclar";
+import { meydaniKur } from "./meydan3d/meydan";
 
 // =============================================================
 // SEYRÜSEFER v3 — 3D BİRİNCİ ŞAHIS (FIRST-PERSON) KÖY MEYDANI
@@ -29,8 +31,9 @@ const _kameraEuler = new THREE.Euler(0, 0, 0, "YXZ");
 
 // Çarpışma daireleri (x, z, yarıçap)
 const ENGEL_DAIRELERI = [
-  { x: -5.2, z: -2.2, r: 2.05 }, // Taş Şadırvan / Çeşme
-  { x: 5.4, z: -2.5, r: 2.25 }, // Ulu Çınar ve Sohbet Sediri
+  { x: -5.2, z: -2.2, r: 2.6 }, // Taş Şadırvan / Çeşme
+  { x: 5.4, z: -2.5, r: 1.5 }, // Ulu Çınar gövdesi
+  { x: 4.0, z: -1.3, r: 1.3 }, // Sohbet Sediri
   { x: -0.4, z: -7.6, r: 1.25 }, // Duyuru Kürsüsü ve Sancaklar
 ];
 
@@ -113,10 +116,6 @@ function aciFarkiNormalize(hedef, mevcut) {
 }
 
 
-function dokunmatikMi() {
-  return Boolean(window.matchMedia?.("(pointer: coarse)")?.matches) || (navigator.maxTouchPoints ?? 0) > 0;
-}
-
 // THREE.Clock yerine THREE.Timer (sekme gizlenince dt sıçramaz)
 function zamanOlcerKur() {
   const timer = new THREE.Timer();
@@ -169,65 +168,6 @@ function bulutDokusuUret() {
   return tex;
 }
 
-function otDokusuUret() {
-  const [c, ctx] = tuvalYap(256, 256);
-  ctx.fillStyle = "#6a8f3d";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1500; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const ton = Math.random();
-    ctx.strokeStyle = ton < 0.4 ? "rgba(44,82,28,0.32)" : ton < 0.8 ? "rgba(146,182,84,0.3)" : "rgba(204,190,104,0.22)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (Math.random() - 0.5) * 5, y - 4 - Math.random() * 7);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(40, 40);
-  return tex;
-}
-
-function otTutamiDokusuUret() {
-  const [c, ctx] = tuvalYap(64, 64);
-  for (let i = 0; i < 9; i++) {
-    const x = 8 + i * 6 + (Math.random() - 0.5) * 4;
-    ctx.strokeStyle = i % 2 ? "#86ac52" : "#58822f";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(x, 62);
-    ctx.quadraticCurveTo(x + (Math.random() - 0.5) * 14, 36, x + (Math.random() - 0.5) * 22, 6 + Math.random() * 18);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// Şadırvan suyu: halka dalgalı, yarı saydam doku (animasyonla kayar)
-function suDalgaDokusuUret() {
-  const [c, ctx] = tuvalYap(256, 256);
-  ctx.fillStyle = "#2b9fb0";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let r = 14; r < 128; r += 14) {
-    ctx.strokeStyle = `rgba(215,248,252,${0.35 - r / 500})`;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(128 + Math.sin(r) * 6, 128 + Math.cos(r * 1.3) * 6, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.center.set(0.5, 0.5);
-  return tex;
-}
-
 // Gradyan gökyüzü kubbesi + yumuşak bulutlar; sis rengi ufukla aynı
 function gokKubbesiKur(scene, dokular) {
   const geo = new THREE.SphereGeometry(GOK_YARICAP, 24, 16);
@@ -249,7 +189,7 @@ function gokKubbesiKur(scene, dokular) {
     geo,
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })
   );
-  kubbe.renderOrder = -10;
+  kubbe.renderOrder = 5; // en son: yalnız boş kalan pikseller boyanır
   kubbe.frustumCulled = false;
   scene.add(kubbe);
 
@@ -270,7 +210,7 @@ function gokKubbesiKur(scene, dokular) {
   }
   scene.add(bulutGrubu);
   scene.background = new THREE.Color(0xeadfc6);
-  scene.fog = new THREE.FogExp2(0xeadfc6, 0.015);
+  scene.fog = new THREE.FogExp2(0xe6ddc9, 0.0095);
   return { kubbe, bulutGrubu };
 }
 
@@ -311,10 +251,13 @@ function tozZerreleriKur(scene, dokular, adet = 70) {
     faz[i] = Math.random() * Math.PI * 2;
   }
   geo.setAttribute("position", new THREE.BufferAttribute(konum, 3));
-  const nokta = new THREE.Points(
-    geo,
-    new THREE.PointsMaterial({ map: doku, size: 0.12, transparent: true, opacity: 0.45, depthWrite: false, color: 0xfff0cc })
-  );
+  const mat = new THREE.PointsMaterial({ map: doku, size: 0.09, transparent: true, opacity: 0.45, depthWrite: false, color: 0xfff0cc });
+  // Göze çok yaklaşan zerre dev bir parlamaya dönüşmesin
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <logdepthbuf_vertex>", "gl_PointSize = min(gl_PointSize, 7.0);\n#include <logdepthbuf_vertex>");
+  };
+  mat.customProgramCacheKey = () => "meydan-toz";
+  const nokta = new THREE.Points(geo, mat);
   nokta.frustumCulled = false;
   scene.add(nokta);
   return (t, dt) => {
@@ -326,67 +269,6 @@ function tozZerreleriKur(scene, dokular, adet = 70) {
     }
     geo.attributes.position.needsUpdate = true;
   };
-}
-
-// ---------- PROSEDÜREL MEYDAN TAŞ DÖŞEME DOKUSU ----------
-function meydanTasDokusuUret(renderer, dokuListesi) {
-  const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 1024;
-  const ctx = c.getContext("2d");
-  if (ctx) {
-    const cx = 512;
-    const cy = 512;
-
-    // Harç tabanı
-    ctx.fillStyle = "#6e6355";
-    ctx.fillRect(0, 0, 1024, 1024);
-
-    // Eşmerkezli Anadolu Arnavut kaldırımı halkaları
-    for (let r = 28; r < 500; r += 22) {
-      const cevre = 2 * Math.PI * r;
-      const tasAdet = Math.max(10, Math.floor(cevre / 24));
-      for (let i = 0; i < tasAdet; i++) {
-        const a0 = (i / tasAdet) * Math.PI * 2;
-        const a1 = ((i + 0.88) / tasAdet) * Math.PI * 2;
-        const ton = 158 + ((i * 19 + r * 7) % 34) - 17;
-        ctx.fillStyle = `rgb(${ton + 12}, ${ton + 2}, ${ton - 14})`;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r + 9, a0, a1);
-        ctx.arc(cx, cy, r - 9, a1, a0, true);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-
-    // Merkez Selçuklu 8 köşeli yıldız madalyonu
-    ctx.save();
-    ctx.translate(cx, cy);
-    for (let k = 0; k < 2; k++) {
-      ctx.save();
-      ctx.rotate((k * Math.PI) / 4);
-      ctx.fillStyle = k === 0 ? "#b89b72" : "#9c7c54";
-      ctx.strokeStyle = "#4a3b2c";
-      ctx.lineWidth = 4;
-      ctx.fillRect(-52, -52, 104, 104);
-      ctx.strokeRect(-52, -52, 104, 104);
-      ctx.restore();
-    }
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
-    ctx.fillStyle = "#2b6e68";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#e7d3ad";
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  const doku = new THREE.CanvasTexture(c);
-  doku.colorSpace = THREE.SRGBColorSpace;
-  doku.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  dokuListesi.push(doku);
-  return doku;
 }
 
 function duyuruMetniDokusuUret(renderer, dokuListesi) {
@@ -417,392 +299,6 @@ function duyuruMetniDokusuUret(renderer, dokuListesi) {
   doku.anisotropy = renderer.capabilities.getMaxAnisotropy();
   dokuListesi.push(doku);
   return doku;
-}
-
-// ---------- ÇOK PARÇALI 3D MİMARİ VE KARAKTER OLUŞTURUCULAR ----------
-
-function sadirvanOlustur(etkilesimListesi) {
-  const grup = new THREE.Group();
-  grup.position.set(-5.2, 0, -2.2);
-
-  const tasMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.82, metalness: 0.05 });
-  const koyuTasMat = new THREE.MeshStandardMaterial({ color: 0x9c9283, roughness: 0.88, metalness: 0.05 });
-  const ahsapMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.72, metalness: 0.08 });
-  const kursunKubbeMat = new THREE.MeshStandardMaterial({ color: 0x3b5259, roughness: 0.42, metalness: 0.45 });
-  const pirincMat = new THREE.MeshStandardMaterial({ color: 0xd4a437, roughness: 0.22, metalness: 0.88 });
-  const suDoku = suDalgaDokusuUret();
-  const suMat = new THREE.MeshStandardMaterial({
-    map: suDoku,
-    color: 0xcfeff2,
-    roughness: 0.08,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-  });
-
-  // 1. Basamaklı sekizgen kaide
-  const kaideAlt = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.2, 0.22, 8), koyuTasMat);
-  kaideAlt.position.y = 0.11;
-  grup.add(kaideAlt);
-
-  // 2. Oyma taş havuz gövdesi
-  const havuzGovde = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.68, 0.78, 8), tasMat);
-  havuzGovde.position.y = 0.6;
-  grup.add(havuzGovde);
-
-  // 3. Havuz bileziği
-  const havuzKenar = new THREE.Mesh(new THREE.TorusGeometry(1.56, 0.09, 8, 8), koyuTasMat);
-  havuzKenar.rotation.x = Math.PI / 2;
-  havuzKenar.position.y = 0.99;
-  grup.add(havuzKenar);
-
-  // 4. Su yüzeyi
-  const suYuzeyi = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 0.05, 16), suMat);
-  suYuzeyi.position.y = 0.93;
-  grup.add(suYuzeyi);
-
-  // 5. Merkez mermer fıskiye sütunu + çanak
-  const ortaSutun = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.45, 12), tasMat);
-  ortaSutun.position.y = 1.15;
-  grup.add(ortaSutun);
-
-  const ustCanak = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.24, 0.22, 12), tasMat);
-  ustCanak.position.y = 1.88;
-  grup.add(ustCanak);
-
-  // 6. Pirinç musluk lüleleri (4 yönde)
-  for (let i = 0; i < 4; i++) {
-    const aci = (i * Math.PI) / 2;
-    const lule = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.26, 8), pirincMat);
-    lule.rotation.z = Math.PI / 2.3;
-    lule.position.set(Math.cos(aci) * 0.36, 1.55, Math.sin(aci) * 0.36);
-    lule.rotation.y = -aci;
-    grup.add(lule);
-  }
-
-  // 7. 6 Ahşap dikme sütun + kemer kirişi + kurşun kubbe + pirinç alem
-  for (let i = 0; i < 6; i++) {
-    const aci = (i / 6) * Math.PI * 2;
-    const direk = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 2.55, 8), ahsapMat);
-    direk.position.set(Math.cos(aci) * 1.72, 1.48, Math.sin(aci) * 1.72);
-    grup.add(direk);
-  }
-
-  const sacakHalka = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.25, 0.22, 6), ahsapMat);
-  sacakHalka.position.y = 2.82;
-  grup.add(sacakHalka);
-
-  const kubbe = new THREE.Mesh(new THREE.SphereGeometry(1.75, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), kursunKubbeMat);
-  kubbe.position.y = 2.86;
-  grup.add(kubbe);
-
-  const alem = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 10), pirincMat);
-  alem.position.y = 4.78;
-  grup.add(alem);
-
-  // 8. Akan su şeritleri (animasyonlu)
-  const suDamlalari = [];
-  const damlaMat = new THREE.MeshBasicMaterial({ color: 0xcffafe, transparent: true, opacity: 0.8 });
-  const damlaGeo = new THREE.SphereGeometry(0.045, 6, 6);
-  for (let i = 0; i < 24; i++) {
-    const aci = (i % 4) * (Math.PI / 2) + (i > 11 ? 0.18 : 0);
-    const damla = new THREE.Mesh(damlaGeo, damlaMat);
-    grup.add(damla);
-    suDamlalari.push({ mesh: damla, aci, faz: (i / 24) * Math.PI * 2 });
-  }
-
-  // Tıklama vekil kutusu
-  const vurguKutu = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.1, 2.1, 3.8, 8),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  vurguKutu.position.y = 1.9;
-  vurguKutu.userData = { etkilesimTuru: "cesme" };
-  grup.add(vurguKutu);
-  etkilesimListesi.push(vurguKutu);
-
-  return { grup, suDamlalari, suDoku, suYuzeyi };
-}
-
-function uluCinarVeSedirOlustur(etkilesimListesi) {
-  const grup = new THREE.Group();
-  grup.position.set(5.4, 0, -2.5);
-
-  const kabukMat = new THREE.MeshStandardMaterial({ color: 0x5b422d, roughness: 0.92, metalness: 0.02 });
-  const sedirAhsapMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.76, metalness: 0.06 });
-  const kilimMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.88, metalness: 0.02 });
-  const yastikMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85, metalness: 0.02 });
-  const siniMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.25, metalness: 0.85 });
-  const fenerMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.85,
-    roughness: 0.3,
-  });
-
-  // 1. Kök ve ulu gövde
-  const govdeAlt = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.92, 1.6, 10), kabukMat);
-  govdeAlt.position.y = 0.8;
-  grup.add(govdeAlt);
-
-  const govdeUst = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.6, 2.4, 10), kabukMat);
-  govdeUst.position.y = 2.6;
-  govdeUst.rotation.z = 0.05;
-  grup.add(govdeUst);
-
-  // 2. Ana dallar
-  const dalVerileri = [
-    { x: -0.9, y: 3.6, z: 0.5, rz: 0.65, rx: 0.25 },
-    { x: 0.85, y: 3.7, z: -0.4, rz: -0.6, rx: -0.2 },
-    { x: 0.2, y: 3.8, z: 0.9, rz: 0.15, rx: -0.6 },
-    { x: -0.3, y: 3.75, z: -0.85, rz: -0.2, rx: 0.55 },
-  ];
-  for (const d of dalVerileri) {
-    const dal = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 2.1, 7), kabukMat);
-    dal.position.set(d.x, d.y, d.z);
-    dal.rotation.set(d.rx, 0, d.rz);
-    grup.add(dal);
-  }
-
-  // 3. Katmanlı yaprak kümeleri (rüzgârda salınır)
-  const yaprakGrubu = new THREE.Group();
-  yaprakGrubu.position.y = 4.5;
-  const yaprakRenkleri = [0x2d6a35, 0x3b7d3e, 0x4d9245, 0x346f39];
-  const kumeler = [
-    { x: 0, y: 0.8, z: 0, r: 2.15 },
-    { x: -1.65, y: 0.15, z: 0.7, r: 1.65 },
-    { x: 1.6, y: 0.2, z: -0.5, r: 1.65 },
-    { x: 0.4, y: 0.25, z: 1.65, r: 1.55 },
-    { x: -0.5, y: 0.2, z: -1.6, r: 1.6 },
-    { x: -1.2, y: 0.55, z: -0.9, r: 1.45 },
-    { x: 1.25, y: 0.5, z: 1.05, r: 1.45 },
-  ];
-  kumeler.forEach((k, idx) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: yaprakRenkleri[idx % yaprakRenkleri.length],
-      roughness: 0.84,
-      metalness: 0.02,
-    });
-    const kume = new THREE.Mesh(new THREE.DodecahedronGeometry(k.r, 1), mat);
-    kume.scale.set(1.12, 0.74, 1.08);
-    kume.position.set(k.x, k.y, k.z);
-    yaprakGrubu.add(kume);
-  });
-  grup.add(yaprakGrubu);
-
-  // 4. Daldan sarkan sıcak kandil fenerler
-  for (const fx of [-1.35, 0.95]) {
-    const ip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.65, 5), sedirAhsapMat);
-    ip.position.set(fx, 3.55, 0.85);
-    grup.add(ip);
-    const fener = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), fenerMat);
-    fener.position.set(fx, 3.18, 0.85);
-    grup.add(fener);
-  }
-
-  // 5. Çınar altı ahşap sedir + kilim + yastıklar + bakır çay sinisi
-  const sedir = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 1.05), sedirAhsapMat);
-  sedir.position.set(-1.35, 0.22, 1.15);
-  sedir.rotation.y = 0.42;
-  grup.add(sedir);
-
-  const kilim = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.06, 0.96), kilimMat);
-  kilim.position.set(-1.35, 0.45, 1.15);
-  kilim.rotation.y = 0.42;
-  grup.add(kilim);
-
-  const sirtYastik = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 0.22), yastikMat);
-  sirtYastik.position.set(-1.5, 0.62, 1.48);
-  sirtYastik.rotation.y = 0.42;
-  grup.add(sirtYastik);
-
-  const siniSehpa = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.3, 0.34, 12), sedirAhsapMat);
-  siniSehpa.position.set(-0.65, 0.17, 0.25);
-  grup.add(siniSehpa);
-
-  const siniTepsi = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.44, 0.04, 18), siniMat);
-  siniTepsi.position.set(-0.65, 0.36, 0.25);
-  grup.add(siniTepsi);
-
-  // Tıklama vekil kutusu
-  const vurguKutu = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.3, 2.3, 4.5, 8),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  vurguKutu.position.set(-0.4, 2.25, 0.3);
-  vurguKutu.userData = { etkilesimTuru: "cinar" };
-  grup.add(vurguKutu);
-  etkilesimListesi.push(vurguKutu);
-
-  return { grup, yaprakGrubu };
-}
-
-function koylu3DKarakterOlustur({
-  kaftanRenk = 0x1e3a8a,
-  kusakRenk = 0xd97706,
-  baslikTuru = "sarik",
-  baslikRenk = 0xf8fafc,
-  boyOlcek = 1.0,
-}) {
-  const k = new THREE.Group();
-
-  const kumasiMat = new THREE.MeshStandardMaterial({ color: kaftanRenk, roughness: 0.82, metalness: 0.04 });
-  const kusakMat = new THREE.MeshStandardMaterial({ color: kusakRenk, roughness: 0.72, metalness: 0.08 });
-  const pantolonMat = new THREE.MeshStandardMaterial({ color: 0x3f3a34, roughness: 0.88 });
-  const cizmeMat = new THREE.MeshStandardMaterial({ color: 0x291d14, roughness: 0.65 });
-  const tenMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.72 });
-  const baslikMat = new THREE.MeshStandardMaterial({ color: baslikRenk, roughness: 0.78 });
-  const gozMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
-
-  // Çizmeler ve bacaklar
-  for (const sx of [-0.13, 0.13]) {
-    const cizme = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.38, 8), cizmeMat);
-    cizme.position.set(sx, 0.19, 0);
-    k.add(cizme);
-
-    const bacak = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.42, 8), pantolonMat);
-    bacak.position.set(sx, 0.56, 0);
-    k.add(bacak);
-  }
-
-  // Kaftan / cepken gövde
-  const etek = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.31, 0.56, 10), kumasiMat);
-  etek.position.y = 0.88;
-  k.add(etek);
-
-  const gogus = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.48, 10), kumasiMat);
-  gogus.position.y = 1.24;
-  k.add(gogus);
-
-  // Kuşak
-  const kusak = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.11, 10), kusakMat);
-  kusak.position.y = 1.04;
-  k.add(kusak);
-
-  // Kollar (canlı jest salınımı için referanslı)
-  const solKol = new THREE.Group();
-  solKol.position.set(-0.29, 1.38, 0);
-  const solKolMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.48, 8), kumasiMat);
-  solKolMesh.position.y = -0.21;
-  const solEl = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 8), tenMat);
-  solEl.position.y = -0.46;
-  solKol.add(solKolMesh, solEl);
-  solKol.rotation.z = 0.18;
-  k.add(solKol);
-
-  const sagKol = new THREE.Group();
-  sagKol.position.set(0.29, 1.38, 0);
-  const sagKolMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.48, 8), kumasiMat);
-  sagKolMesh.position.y = -0.21;
-  const sagEl = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 8), tenMat);
-  sagEl.position.y = -0.46;
-  sagKol.add(sagKolMesh, sagEl);
-  sagKol.rotation.z = -0.18;
-  k.add(sagKol);
-
-  // Baş grubu (oyuncuya doğru hafif dönebilir)
-  const basGrup = new THREE.Group();
-  basGrup.position.y = 1.64;
-
-  const kafa = new THREE.Mesh(new THREE.SphereGeometry(0.185, 14, 12), tenMat);
-  basGrup.add(kafa);
-
-  // Gözler (+Z yönüne bakar)
-  for (const gx of [-0.065, 0.065]) {
-    const goz = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), gozMat);
-    goz.position.set(gx, 0.02, 0.168);
-    basGrup.add(goz);
-  }
-
-  if (baslikTuru === "sarik") {
-    const sarik = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.068, 8, 14), baslikMat);
-    sarik.rotation.x = Math.PI / 2 - 0.12;
-    sarik.position.y = 0.09;
-    basGrup.add(sarik);
-    const kavuk = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), kusakMat);
-    kavuk.position.y = 0.14;
-    basGrup.add(kavuk);
-  } else if (baslikTuru === "bork") {
-    const bork = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.24, 10), baslikMat);
-    bork.position.y = 0.14;
-    basGrup.add(bork);
-  } else {
-    // Başörtüsü / yazma
-    const ortu = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.72), baslikMat);
-    ortu.position.set(0, 0.02, -0.02);
-    basGrup.add(ortu);
-    const omuzOrtu = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.22, 10), baslikMat);
-    omuzOrtu.position.set(0, -0.14, -0.02);
-    basGrup.add(omuzOrtu);
-  }
-
-  k.add(basGrup);
-  k.scale.setScalar(boyOlcek);
-
-  return { grup: k, basGrup, solKol, sagKol };
-}
-
-function cumbaliEvOlustur({ genislik = 4.6, derinlik = 3.8, renkUst = 0xf5efe6, kiremitRenk = 0x9a3412 }) {
-  const ev = new THREE.Group();
-
-  const tasDuvarMat = new THREE.MeshStandardMaterial({ color: 0x8c8275, roughness: 0.9 });
-  const kerpicMat = new THREE.MeshStandardMaterial({ color: renkUst, roughness: 0.85 });
-  const ahsapHatilMat = new THREE.MeshStandardMaterial({ color: 0x4a2e19, roughness: 0.78 });
-  const kiremitMat = new THREE.MeshStandardMaterial({ color: kiremitRenk, roughness: 0.74 });
-  const pencereIsikMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.45,
-    roughness: 0.35,
-  });
-
-  // 1. Taş zemin kat
-  const altKat = new THREE.Mesh(new THREE.BoxGeometry(genislik, 2.2, derinlik), tasDuvarMat);
-  altKat.position.y = 1.1;
-  ev.add(altKat);
-
-  // Ahşap kapı
-  const kapi = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.65, 0.12), ahsapHatilMat);
-  kapi.position.set(0, 0.83, derinlik / 2 + 0.03);
-  ev.add(kapi);
-
-  // 2. Üst kat + cumba çıkması
-  const ustKat = new THREE.Mesh(new THREE.BoxGeometry(genislik + 0.35, 2.15, derinlik + 0.45), kerpicMat);
-  ustKat.position.y = 3.28;
-  ev.add(ustKat);
-
-  const cumba = new THREE.Mesh(new THREE.BoxGeometry(genislik * 0.44, 1.85, 0.72), kerpicMat);
-  cumba.position.set(0, 3.25, derinlik / 2 + 0.48);
-  ev.add(cumba);
-
-  // Ahşap kuşak kirişleri
-  const kusak = new THREE.Mesh(new THREE.BoxGeometry(genislik + 0.42, 0.14, derinlik + 0.52), ahsapHatilMat);
-  kusak.position.y = 2.22;
-  ev.add(kusak);
-
-  // Sıcak ışıklı pencereler
-  for (const px of [-genislik * 0.3, 0, genislik * 0.3]) {
-    const zKonum = px === 0 ? derinlik / 2 + 0.85 : derinlik / 2 + 0.24;
-    const cam = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.06), pencereIsikMat);
-    cam.position.set(px, 3.3, zKonum);
-    ev.add(cam);
-  }
-
-  // 3. Kiremit kırma çatı ve taş baca
-  const cati = new THREE.Mesh(
-    new THREE.ConeGeometry(Math.max(genislik, derinlik) * 0.8, 1.55, 4),
-    kiremitMat
-  );
-  cati.rotation.y = Math.PI / 4;
-  cati.position.y = 5.12;
-  ev.add(cati);
-
-  const baca = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.15, 0.45), tasDuvarMat);
-  baca.position.set(genislik * 0.26, 5.35, -0.35);
-  ev.add(baca);
-
-  return ev;
 }
 
 export default function KoyMeydani3DSahnesi({
@@ -857,11 +353,11 @@ export default function KoyMeydani3DSahnesi({
   }, []);
 
   const cinaraYuru = useCallback(() => {
-    hedefeYuruRef.current?.("cinar", 3.0, -0.7, 5.0, -2.3);
+    hedefeYuruRef.current?.("cinar", 2.5, 0.2, 4.5, -1.9);
   }, []);
 
   const cesmeyeYuru = useCallback(() => {
-    hedefeYuruRef.current?.("cesme", -3.0, -0.6, -5.2, -2.2);
+    hedefeYuruRef.current?.("cesme", -2.8, -0.4, -5.2, -2.2);
   }, []);
 
   useEffect(() => {
@@ -884,10 +380,13 @@ export default function KoyMeydani3DSahnesi({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    const dokunmatik = dokunmatikMi();
-    renderer.setPixelRatio(yazilimGl ? 1 : Math.min(window.devicePixelRatio || 1, profil.dpr));
+    let pikselOrani = yazilimGl ? 1 : Math.min(window.devicePixelRatio || 1, profil.dpr);
+    renderer.setPixelRatio(pikselOrani);
     renderer.shadowMap.enabled = !yazilimGl && profil.golge;
-    renderer.shadowMap.type = profil.yumusakGolge ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Evler ve ağaçlar yerinden oynamaz: gölge bir kez hesaplanır, her karede yeniden çizilmez
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
 
     const ilkGenislik = Math.max(320, kapsayici.clientWidth || 960);
     const ilkYukseklik = Math.max(240, kapsayici.clientHeight || 540);
@@ -907,284 +406,44 @@ export default function KoyMeydani3DSahnesi({
     const camera = new THREE.PerspectiveCamera(62, ilkGenislik / ilkYukseklik, 0.1, 150);
     camera.position.set(0, GOZ_YUKSEKLIGI, 6.8);
 
-    // Işıklandırma (Sıcak ikindi güneşi + serin gökyüzü dolgusu)
-    const gunes = new THREE.DirectionalLight(0xffe2b4, 2.6);
-    gunes.position.set(12, 18, 10);
+    // İkindi güneşi sağdan alçak gelir: çınarın benekli gölgesi meydana düşer
+    const gunes = new THREE.DirectionalLight(0xffd9a0, 3.4);
+    gunes.position.set(24, 25, 15);
     if (renderer.shadowMap.enabled) {
       gunes.castShadow = true;
-      const golgeBoyut = Math.min(dokunmatik ? 1024 : 2048, profil.golgeBoyut);
+      const golgeBoyut = profil.ad === "yuksek" ? 2048 : 1024;
       gunes.shadow.mapSize.set(golgeBoyut, golgeBoyut);
-      // Dar kamera: yalnız meydan ve çevre evler (±15) gölge haritasına girer
-      gunes.shadow.camera.left = -15;
-      gunes.shadow.camera.right = 15;
-      gunes.shadow.camera.top = 15;
-      gunes.shadow.camera.bottom = -15;
-      gunes.shadow.camera.near = 8;
-      gunes.shadow.camera.far = 52;
-      gunes.shadow.bias = -0.0004;
-      gunes.shadow.normalBias = 0.035;
+      const gk = gunes.shadow.camera;
+      gk.left = -19;
+      gk.right = 19;
+      gk.top = 17;
+      gk.bottom = -17;
+      gk.near = 5;
+      gk.far = 62;
+      gunes.shadow.bias = -0.0005;
+      gunes.shadow.normalBias = 0.04;
+      gunes.shadow.radius = profil.yumusakGolge ? 2.2 : 1.4;
     }
     scene.add(gunes);
 
-    const gokIsigi = new THREE.HemisphereLight(0xb8d2ee, 0x74603f, 0.85);
+    const gokIsigi = new THREE.HemisphereLight(0xbcd6f2, 0x9a7f55, renderer.shadowMap.enabled ? 0.75 : 1.5);
     scene.add(gokIsigi);
 
-    // 1. Çayır zemin + Uzak Anadolu tepeleri (Doğal dış çevre — iç mekan kutusu yok!)
-    const otDoku = otDokusuUret();
-    dokular.push(otDoku);
-    const cayirMat = new THREE.MeshStandardMaterial({ map: otDoku, color: 0xdfe8b8, roughness: 0.95 });
-    const cayirZemin = new THREE.Mesh(new THREE.CircleGeometry(70, 40), cayirMat);
-    cayirZemin.rotation.x = -Math.PI / 2;
-    cayirZemin.position.y = -0.02;
-    scene.add(cayirZemin);
-
-    const tepeMat = new THREE.MeshStandardMaterial({ color: 0x688b4e, roughness: 0.96 });
-    for (let i = 0; i < 10; i++) {
-      const aci = (i / 10) * Math.PI * 2;
-      const uzaklik = 34 + (i % 3) * 6;
-      const tepe = new THREE.Mesh(new THREE.SphereGeometry(12 + (i % 4) * 3, 14, 10), tepeMat);
-      tepe.scale.set(1.5, 0.42, 1.1);
-      tepe.position.set(Math.cos(aci) * uzaklik, -1.2, Math.sin(aci) * uzaklik);
-      scene.add(tepe);
-    }
-
-    // 2. Dairesel Arnavut kaldırımlı Köy Meydanı zemini + traverten bordür
-    const tasDoku = meydanTasDokusuUret(renderer, dokular);
-    const meydanMat = new THREE.MeshStandardMaterial({
-      map: tasDoku,
-      roughness: 0.86,
-      metalness: 0.04,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+    // Meydanın tamamı (zemin, evler, şadırvan, çınar, cami, insanlar): meydan3d/meydan.js
+    const kurmaBasi = performance.now();
+    const meydan = meydaniKur({
+      scene,
+      renderer,
+      profil,
+      gunesYon: gunes.position.clone().normalize(),
+      ilanDokusu: duyuruMetniDokusuUret(renderer, dokular),
+      gunlukOlayHazir,
+      aktifOlayTuru,
+      etkilesimNesneleri,
     });
-    const meydanZemin = new THREE.Mesh(new THREE.CircleGeometry(11.8, 48), meydanMat);
-    meydanZemin.rotation.x = -Math.PI / 2;
-    meydanZemin.position.y = 0.01;
-    scene.add(meydanZemin);
-
-    const bordurHalka = new THREE.Mesh(
-      new THREE.TorusGeometry(11.85, 0.22, 8, 48),
-      new THREE.MeshStandardMaterial({ color: 0xc2b59b, roughness: 0.85 })
-    );
-    bordurHalka.rotation.x = Math.PI / 2;
-    bordurHalka.position.y = 0.08;
-    scene.add(bordurHalka);
-
-    // 3. Merkez Taş Şadırvan / Meydan Çeşmesi (Sol)
-    const { grup: sadirvanGrup, suDamlalari, suDoku, suYuzeyi } = sadirvanOlustur(etkilesimNesneleri);
-    dokular.push(suDoku);
-    scene.add(sadirvanGrup);
-
-    // 4. Ulu Çınar & Çınar Altı Sohbet Sediri + Sohbet Ehli (Sağ)
-    const { grup: cinarGrup, yaprakGrubu } = uluCinarVeSedirOlustur(etkilesimNesneleri);
-    scene.add(cinarGrup);
-
-    const sohbetEhli = koylu3DKarakterOlustur({
-      kaftanRenk: 0x065f46,
-      kusakRenk: 0xf59e0b,
-      baslikTuru: "sarik",
-      baslikRenk: 0xfef3c7,
-      boyOlcek: 1.02,
-    });
-    sohbetEhli.grup.position.set(3.85, 0, -1.75);
-    sohbetEhli.grup.rotation.y = -0.55;
-    scene.add(sohbetEhli.grup);
-
-    // 5. Kuzey Duyuru Kürsüsü & Sancak Direkleri
-    const duyuruGrup = new THREE.Group();
-    duyuruGrup.position.set(-0.4, 0, -7.6);
-    const ilanAhsapMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.78 });
-    for (const dx of [-0.95, 0.95]) {
-      const direk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.5, 8), ilanAhsapMat);
-      direk.position.set(dx, 1.25, 0);
-      duyuruGrup.add(direk);
-    }
-    const ilanDoku = duyuruMetniDokusuUret(renderer, dokular);
-    const panoLevha = new THREE.Mesh(
-      new THREE.BoxGeometry(1.85, 1.05, 0.1),
-      new THREE.MeshStandardMaterial({ map: ilanDoku, roughness: 0.8 })
-    );
-    panoLevha.position.set(0, 1.58, 0.03);
-    duyuruGrup.add(panoLevha);
-
-    const panoSacak = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.14, 0.65), ilanAhsapMat);
-    panoSacak.position.set(0, 2.25, 0.05);
-    panoSacak.rotation.x = 0.18;
-    duyuruGrup.add(panoSacak);
-
-    // İki yanda Selçuklu turkuaz ve al sancak direkleri
-    const sancakBezleri = [];
-    [
-      { x: -2.4, renk: 0x0e7490 },
-      { x: 2.4, renk: 0xb91c1c },
-    ].forEach((s) => {
-      const sDirek = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 4.2, 8), ilanAhsapMat);
-      sDirek.position.set(s.x, 2.1, -0.2);
-      duyuruGrup.add(sDirek);
-      const bez = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.85, 1.35, 6, 6),
-        new THREE.MeshStandardMaterial({ color: s.renk, roughness: 0.75, side: THREE.DoubleSide })
-      );
-      bez.position.set(s.x + 0.44, 3.35, -0.2);
-      duyuruGrup.add(bez);
-      sancakBezleri.push(bez);
-    });
-    scene.add(duyuruGrup);
-
-    // 6. Çevredeki Geleneksel Cumbalı Anadolu Köy Evleri & Ağaçlar
-    const evKonumlari = [
-      { aci: -2.35, r: 15.2, renk: 0xf5efe6, kiremit: 0x9a3412 },
-      { aci: -1.62, r: 15.6, renk: 0xefe5d5, kiremit: 0x852d12 },
-      { aci: -0.82, r: 15.0, renk: 0xf7f2e8, kiremit: 0xa33b18 },
-      { aci: 0.75, r: 15.4, renk: 0xf2eadc, kiremit: 0x9a3412 },
-      { aci: 2.38, r: 15.4, renk: 0xf5efe6, kiremit: 0x8c2f14 },
-    ];
-    for (const ek of evKonumlari) {
-      const ev = cumbaliEvOlustur({ renkUst: ek.renk, kiremitRenk: ek.kiremit });
-      ev.position.set(Math.sin(ek.aci) * ek.r, 0, Math.cos(ek.aci) * ek.r);
-      ev.lookAt(0, 0, 0);
-      scene.add(ev);
-    }
-
-    // Çevre servi ağaçları
-    const serviYaprakMat = new THREE.MeshStandardMaterial({ color: 0x26582e, roughness: 0.88 });
-    const serviGovdeMat = new THREE.MeshStandardMaterial({ color: 0x4a2e19, roughness: 0.9 });
-    for (let i = 0; i < 12; i++) {
-      const aci = (i / 12) * Math.PI * 2 + 0.22;
-      if (Math.abs(aci) < 0.45) continue; // Güney giriş yolunu açık bırak
-      const r = 17.5 + (i % 3) * 2.2;
-      const servi = new THREE.Group();
-      const sGovde = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.3, 7), serviGovdeMat);
-      sGovde.position.y = 0.65;
-      const sTac = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.4, 9), serviYaprakMat);
-      sTac.position.y = 3.1;
-      servi.add(sGovde, sTac);
-      servi.position.set(Math.sin(aci) * r, 0, Math.cos(aci) * r);
-      scene.add(servi);
-    }
-
-    // 7. MEYDAN MERKEZİ GÜNLÜK MİSAFİRLER (Dava Sahipleri veya Köye Gelen Göçmen Aile)
-    const misafirGrup = new THREE.Group();
-    misafirGrup.position.set(0, 0, -1.6);
-    const misafirKarakterler = [];
-
-    if (gunlukOlayHazir) {
-      // Altlarına Anadolu halısı / kilimi
-      const meydanHalisi = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 0.03, 1.7),
-        new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.9 })
-      );
-      meydanHalisi.position.y = 0.025;
-      misafirGrup.add(meydanHalisi);
-
-      if (aktifOlayTuru === "dava") {
-        const davaci1 = koylu3DKarakterOlustur({
-          kaftanRenk: 0x1d4ed8,
-          kusakRenk: 0xf59e0b,
-          baslikTuru: "sarik",
-          baslikRenk: 0xf8fafc,
-        });
-        davaci1.grup.position.set(-0.68, 0.03, 0);
-        davaci1.grup.rotation.y = 0.35;
-        misafirGrup.add(davaci1.grup);
-        misafirKarakterler.push(davaci1);
-
-        const davaci2 = koylu3DKarakterOlustur({
-          kaftanRenk: 0x991b1b,
-          kusakRenk: 0xd97706,
-          baslikTuru: "bork",
-          baslikRenk: 0x78350f,
-        });
-        davaci2.grup.position.set(0.68, 0.03, 0);
-        davaci2.grup.rotation.y = -0.35;
-        misafirGrup.add(davaci2.grup);
-        misafirKarakterler.push(davaci2);
-
-        // Ortada küçük ahşap rahle/kürsü ve ferman tomarı
-        const rahle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.22, 0.28, 0.88, 8),
-          ilanAhsapMat
-        );
-        rahle.position.set(0, 0.46, 0.18);
-        misafirGrup.add(rahle);
-      } else {
-        const yolcu1 = koylu3DKarakterOlustur({
-          kaftanRenk: 0x3f6212,
-          kusakRenk: 0xb45309,
-          baslikTuru: "bork",
-          baslikRenk: 0x57534e,
-        });
-        yolcu1.grup.position.set(-0.62, 0.03, 0);
-        yolcu1.grup.rotation.y = 0.25;
-        misafirGrup.add(yolcu1.grup);
-        misafirKarakterler.push(yolcu1);
-
-        const yolcu2 = koylu3DKarakterOlustur({
-          kaftanRenk: 0x0f766e,
-          kusakRenk: 0xfbbf24,
-          baslikTuru: "yazma",
-          baslikRenk: 0xfef3c7,
-          boyOlcek: 0.96,
-        });
-        yolcu2.grup.position.set(0.62, 0.03, 0);
-        yolcu2.grup.rotation.y = -0.25;
-        misafirGrup.add(yolcu2.grup);
-        misafirKarakterler.push(yolcu2);
-
-        // Yolcu sandığı ve denk bohçası
-        const sandik = new THREE.Mesh(
-          new THREE.BoxGeometry(0.58, 0.42, 0.38),
-          ilanAhsapMat
-        );
-        sandik.position.set(0, 0.24, 0.32);
-        misafirGrup.add(sandik);
-      }
-
-      const misafirVurguKutu = new THREE.Mesh(
-        new THREE.BoxGeometry(2.5, 2.2, 1.8),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      misafirVurguKutu.position.y = 1.1;
-      misafirVurguKutu.userData = { etkilesimTuru: "misafir" };
-      misafirGrup.add(misafirVurguKutu);
-      etkilesimNesneleri.push(misafirVurguKutu);
-    }
-    scene.add(misafirGrup);
-
-    // Meydan çevresinde rüzgârda sallanan çim tutamları
-    const otTutamDoku = otTutamiDokusuUret();
-    dokular.push(otTutamDoku);
-    const tutamGeo = new THREE.PlaneGeometry(0.8, 0.62);
-    const tutamMat = new THREE.MeshStandardMaterial({ map: otTutamDoku, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1 });
-    const tutamlar = [];
-    for (let i = 0; i < 64; i++) {
-      const g = new THREE.Group();
-      const a = new THREE.Mesh(tutamGeo, tutamMat);
-      const b = new THREE.Mesh(tutamGeo, tutamMat);
-      a.position.y = b.position.y = 0.3;
-      b.rotation.y = Math.PI / 2;
-      g.add(a, b);
-      const aci = Math.random() * Math.PI * 2;
-      const r = 12.3 + Math.random() * 6;
-      g.position.set(Math.sin(aci) * r, 0, Math.cos(aci) * r);
-      g.scale.setScalar(0.8 + Math.random() * 0.9);
-      scene.add(g);
-      tutamlar.push({ g, faz: Math.random() * 6 });
-    }
+    const kurmaMs = performance.now() - kurmaBasi;
+    const { misafirKarakterler, sohbetEhli } = meydan;
     const tozGuncelle = tozZerreleriKur(scene, dokular);
-
-    // Gölge: yakın çevredeki nesneler gölge atar/alır (zemin ve tepeler hariç)
-    if (renderer.shadowMap.enabled) {
-      scene.traverse((n) => {
-        if (!n.isMesh || n.material?.visible === false || n.isSprite) return;
-        if (n === kubbe || n === cayirZemin || n.geometry.type === "SphereGeometry" && n.scale.x > 1.4) return;
-        if (n.material?.transparent && n.material?.alphaTest > 0) return; // çim tutamları
-        const uzak = Math.hypot(n.getWorldPosition(_projMisafir).x, _projMisafir.z) > 19;
-        n.castShadow = !uzak && n !== meydanZemin;
-        n.receiveShadow = true;
-      });
-    }
 
     // 8. Dokunarak Yürüme Altın Hedef Halkası (Zemin üzerinde parlar)
     const hedefHalka = new THREE.Mesh(
@@ -1213,6 +472,9 @@ export default function KoyMeydani3DSahnesi({
       otoHedef: null, // { tur, x, z, bakX, bakZ }
       misafirOtoAcildi: false,
     };
+
+    // Yalnızca geliştirmede: hız ölçümü ve görüntü karşılaştırması için
+    if (process.env.NODE_ENV !== "production") window.__meydan3B = { renderer, scene, camera, oyuncuDurum, profil, kurmaMs, get hazir() { return meydan.hazirMi(); } };
 
     const tuslar = {};
     const raycaster = new THREE.Raycaster();
@@ -1292,11 +554,11 @@ export default function KoyMeydani3DSahnesi({
             return;
           }
           if (tur === "cinar") {
-            hedefeYuruRef.current?.("cinar", 3.0, -0.7, 5.0, -2.3);
+            hedefeYuruRef.current?.("cinar", 2.5, 0.2, 4.5, -1.9);
             return;
           }
           if (tur === "cesme") {
-            hedefeYuruRef.current?.("cesme", -3.0, -0.6, -5.2, -2.2);
+            hedefeYuruRef.current?.("cesme", -2.8, -0.4, -5.2, -2.2);
             return;
           }
         }
@@ -1374,9 +636,29 @@ export default function KoyMeydani3DSahnesi({
     const olcer = zamanOlcerKur();
     const zamanlayici = kareZamanlayiciOlustur(renderer.getContext(), yazilimGl);
 
+    // Emniyet: cihaz hedef hıza yetişemiyorsa çözünürlük kademe kademe düşer (kasmak yerine biraz yumuşar)
+    const hedefKareMs = 1000 / profil.fps;
+    const enAzOran = 0.75;
+    let kareSayisi = 0;
+    let kareToplam = 0;
+    const hiziDenetle = (dt) => {
+      if (yazilimGl || !meydan.hazirMi() || pikselOrani <= enAzOran) return;
+      if (dt > 0.1) return; // sekme değişimi, pencere açılması gibi tek seferlik duraklama
+      kareToplam += dt * 1000;
+      if (++kareSayisi < 90) return;
+      const ortalama = kareToplam / kareSayisi;
+      kareSayisi = 0;
+      kareToplam = 0;
+      if (ortalama < hedefKareMs * 1.45) return;
+      pikselOrani = Math.max(enAzOran, pikselOrani * 0.82);
+      renderer.setPixelRatio(pikselOrani);
+      boyutGuncelle();
+    };
+
     const kareCiz = () => {
       const dt = olcer.guncelle();
       const gecen = olcer.gecen();
+      hiziDenetle(dt);
 
       const joy = joystickRef.current;
       let ileriGiris = 0;
@@ -1516,23 +798,8 @@ export default function KoyMeydani3DSahnesi({
         setYakinHedef(yeniYakin);
       }
 
-      // Sahne içi canlı animasyonlar: Şadırvan suyu, Ulu Çınar yaprakları, Sancaklar ve Misafir jestleri
-      for (const sd of suDamlalari) {
-        const t = ((gecen * 1.4 + sd.faz) % 1);
-        const r = 0.36 + t * 0.52;
-        sd.mesh.position.set(
-          Math.cos(sd.aci) * r,
-          1.54 - t * t * 0.62,
-          Math.sin(sd.aci) * r
-        );
-      }
-
-      yaprakGrubu.rotation.z = Math.sin(gecen * 1.1) * 0.028;
-      yaprakGrubu.rotation.x = Math.cos(gecen * 0.85) * 0.02;
-
-      for (let i = 0; i < sancakBezleri.length; i++) {
-        sancakBezleri[i].rotation.y = Math.sin(gecen * 2.1 + i) * 0.14;
-      }
+      // Canlı ayrıntılar: su, yaprak, sancak, güvercin, duman
+      meydan.guncelle(gecen, dt, oyuncuDurum);
 
       if (hedefHalka.visible) {
         const nabiz = 0.92 + Math.sin(gecen * 5.0) * 0.12;
@@ -1552,15 +819,9 @@ export default function KoyMeydani3DSahnesi({
       sohbetEhli.grup.rotation.z = Math.sin(gecen * 1.3) * 0.01;
       misafirKarakterler.forEach((mk, idx) => {
         mk.grup.rotation.z = Math.sin(gecen * 1.2 + idx * 2.1) * 0.012;
-        mk.grup.position.y = 0.03 + Math.max(0, Math.sin(gecen * 1.7 + idx)) * 0.006;
+        mk.grup.position.y = 0.035 + Math.max(0, Math.sin(gecen * 1.7 + idx)) * 0.006;
       });
 
-      // Şadırvan suyu: halka dalgaları yavaşça döner ve kayar
-      suDoku.rotation = gecen * 0.06;
-      suDoku.offset.set(Math.sin(gecen * 0.7) * 0.02, Math.cos(gecen * 0.5) * 0.02);
-      suYuzeyi.position.y = 0.93 + Math.sin(gecen * 2.2) * 0.008;
-
-      for (const o of tutamlar) o.g.rotation.z = Math.sin(gecen * 1.4 + o.faz) * 0.1;
       tozGuncelle(gecen, dt);
       bulutGrubu.rotation.y += dt * 0.004;
 
@@ -1598,9 +859,11 @@ export default function KoyMeydani3DSahnesi({
       boyutGozlem.disconnect();
       olcer.birak();
 
+      meydan.birak();
       const dokuKumesi = new Set(dokular);
       scene.traverse((nesne) => {
         nesne.geometry?.dispose?.();
+        if (nesne.isInstancedMesh) nesne.dispose();
         if (nesne.material) {
           const mList = Array.isArray(nesne.material) ? nesne.material : [nesne.material];
           for (const m of mList) {

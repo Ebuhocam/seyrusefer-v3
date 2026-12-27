@@ -8,10 +8,34 @@ import {
   BIRLIK_ACILIS_LEVEL,
   ALAN_MUCADELESI_LEVEL,
   toplamKonutKapasitesi,
+  kizKarakterOzeti,
 } from "@/lib/oyun/sabitler";
 import { kaynakAcikMi } from "@/lib/oyun/kurallar";
 import { sesAcikMi, sesAyarla } from "./ses";
 import SiralamaPenceresi from "./SiralamaPenceresi";
+
+// "Yeni karakterler geldi" balonu cihaz başına bir kez gösterilir (öğrenci pencereyi açınca ya da kapatınca biter)
+const YENI_KARAKTER_ANAHTARI = "seyrusefer_yeni_karakter_2026_12";
+const YENI_KARAKTER_OLAYI = "seyrusefer-yeni-karakter";
+function yeniKarakterDuyurusuGoruldu() {
+  try {
+    return window.localStorage.getItem(YENI_KARAKTER_ANAHTARI) === "1";
+  } catch {
+    return true;
+  }
+}
+function yeniKarakterDuyurusunuKapat() {
+  try {
+    window.localStorage.setItem(YENI_KARAKTER_ANAHTARI, "1");
+  } catch {
+    // depolama kapalıysa balon sonraki açılışta yeniden görünür
+  }
+  window.dispatchEvent(new Event(YENI_KARAKTER_OLAYI));
+}
+function yeniKarakterAbone(cb) {
+  window.addEventListener(YENI_KARAKTER_OLAYI, cb);
+  return () => window.removeEventListener(YENI_KARAKTER_OLAYI, cb);
+}
 
 export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla, rehberAcik, onRehberAcKapat }) {
   const { durum, level, kullanici, karakter } = oyun;
@@ -33,6 +57,12 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
   const cinsiyet = durum.cinsiyet ?? karakter?.cinsiyet ?? "erkek";
   const kendiKarakterleri = Object.values(KARAKTERLER).filter((k) => k.cinsiyet === cinsiyet);
   const [siralamaAcik, setSiralamaAcik] = useState(false);
+  const yeniKarakterSayisi = kendiKarakterleri.filter((k) => k.yeni).length;
+  const duyuruGoruldu = useSyncExternalStore(yeniKarakterAbone, yeniKarakterDuyurusuGoruldu, () => true);
+  const karakterPenceresiniAc = () => {
+    yeniKarakterDuyurusunuKapat();
+    setKarakterModalAcik(true);
+  };
 
   const KATMANLAR = [
     { id: "koy", ikon: "🏡", ad: "Köyüm", acik: true },
@@ -68,20 +98,48 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setKarakterModalAcik(true)}
-          title="Oyun karakterini değiştir"
-          aria-label="Oyun karakterini değiştir"
-          className="ust-levha grid h-11 w-11 shrink-0 place-items-center rounded-2xl p-0.5 sm:h-[3.25rem] sm:w-[3.25rem] kisa:h-10! kisa:w-10!"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={karakter?.gorsel ?? "/assets/karakterler/ahmet.webp"}
-            alt=""
-            className="h-full w-full rounded-xl object-contain"
-          />
-        </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={karakterPenceresiniAc}
+            title="Karakterini değiştir"
+            aria-label="Karakterini değiştir"
+            className="ust-levha grid h-11 w-11 place-items-center rounded-2xl p-0.5 sm:h-[3.25rem] sm:w-[3.25rem] kisa:h-10! kisa:w-10!"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={karakter?.gorsel ?? "/assets/karakterler/ahmet.webp"}
+              alt=""
+              className="h-full w-full rounded-xl object-contain"
+            />
+            {/* Resmin değiştirilebildiğini gösteren kalem mührü */}
+            <span
+              aria-hidden="true"
+              className="absolute -right-1 -bottom-1 grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-amber-950 shadow ring-2 ring-stone-950"
+            >
+              <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" />
+              </svg>
+            </span>
+          </button>
+          {yeniKarakterSayisi > 0 && !duyuruGoruldu && !karakterModalAcik && (
+            <div className="absolute top-full left-0 z-20 mt-2.5 flex w-max max-w-[15rem] items-start gap-1 rounded-2xl bg-amber-300 py-2 pr-1 pl-3 text-amber-950 shadow-xl ring-2 ring-stone-950/60">
+              <span aria-hidden="true" className="absolute -top-1.5 left-4 h-3 w-3 rotate-45 bg-amber-300" />
+              <button type="button" onClick={karakterPenceresiniAc} className="text-left text-xs leading-snug font-bold">
+                {yeniKarakterSayisi} yeni karakter geldi!
+                <span className="block font-medium">Karakterini buradan değiştirebilirsin.</span>
+              </button>
+              <button
+                type="button"
+                onClick={yeniKarakterDuyurusunuKapat}
+                aria-label="Duyuruyu kapat"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold hover:bg-amber-400"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* 3 katmanlı harita geçişi */}
         <nav aria-label="Harita katmanı" className="ust-levha flex items-center gap-0.5 rounded-2xl p-1">
@@ -217,7 +275,7 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
         )}
       </div>
 
-      {/* Karakter Seçim / Değiştirme Penceresi (5 Erkek + 5 Kız Özgün Ortaokul Karakteri) */}
+      {/* Karakter Seçim / Değiştirme Penceresi (her öğrenci kendi cinsiyetindeki karakterleri görür) */}
       {karakterModalAcik && (
         <div className="pointer-events-auto fixed inset-0 z-[500] flex items-center justify-center bg-stone-950/85 p-3 backdrop-blur-sm sm:p-5">
           <div className="tezhip levha-ac max-h-[88dvh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-[1.75rem] p-4 text-amber-50 sm:p-6">
@@ -245,7 +303,7 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
                   {cinsiyet === "kiz" ? "Kız karakterler" : "Erkek karakterler"}
                 </h4>
                 <span className="text-[11px] text-stone-400">
-                  {cinsiyet === "kiz" ? "3 Başörtülü · 2 Açık Saçlı" : "Takke · Börk · İlim Talebesi · Seyyah"}
+                  {cinsiyet === "kiz" ? kizKarakterOzeti() : "Takke · Börk · İlim Talebesi · Seyyah"}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
@@ -266,7 +324,12 @@ export default function UstBar({ oyun, katman = "koy", onKatmanSec, onLevelTikla
                           : "bg-stone-950/85 text-stone-300 ring-stone-800 hover:bg-stone-800 hover:ring-amber-500/40"
                       }`}
                     >
-                      <div className="flex h-24 w-full items-end justify-center rounded-xl bg-gradient-to-b from-stone-800/70 to-stone-950/90 p-1 ring-1 ring-amber-400/20">
+                      <div className="relative flex h-24 w-full items-end justify-center rounded-xl bg-gradient-to-b from-stone-800/70 to-stone-950/90 p-1 ring-1 ring-amber-400/20">
+                        {k.yeni && (
+                          <span className="absolute top-1 left-1 z-10 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] leading-none font-bold text-amber-950">
+                            Yeni
+                          </span>
+                        )}
                         <img
                           src={k.gorsel}
                           alt={k.ad}
