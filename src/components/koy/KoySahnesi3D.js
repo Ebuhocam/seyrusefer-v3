@@ -22,6 +22,7 @@ const { clamp, damp, smoothstep } = THREE.MathUtils;
 
 const _v = new THREE.Vector3();
 const _fare = new THREE.Vector2();
+const _isin = new THREE.Ray();
 
 /** Uzaklığa göre bakış açısı: dipteyken omuz hizası, uzakta kuş bakışı */
 const egim = (u) => 0.27 + 0.45 * smoothstep(u, EN_YAKIN, 34) + 0.33 * smoothstep(u, 34, 120);
@@ -203,7 +204,7 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
     const oyuncu = { x: 0.9, z: 6.4, y: 0, don: Math.PI, yol: null, hiz: 4.4, siddet: 0, faz: 0, varilacak: null, zaman: 0 };
 
     // ---------- Kamera ----------
-    const kam = { x: 0, z: -2, y: 0, yaw: 0, uz: 48, hx: 0, hz: -2, hyaw: 0, huz: 48, ekEgim: 0, hEkEgim: 0, takip: false, pay: 0 };
+    const kam = { x: 0, z: -2, y: 0, yaw: 0, uz: 48, hx: 0, hz: -2, hyaw: 0, huz: 48, ekEgim: 0, hEkEgim: 0, kalk: 0, hKalk: 0, takip: false, pay: 0 };
     let en = 1;
     let boy = 1;
     let enUzak = 120;
@@ -221,7 +222,8 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       kamera.updateProjectionMatrix();
       renderer.setSize(en, boy, false);
       // Uzaktan bakışta köyün tamamı sığsın (dik ekranda daha uzağa çekilir)
-      enUzak = clamp(96 / (2 * Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)) * oran), 98, 158);
+      const genis = guncel.current.durum?.genisleme?.acik?.length ? 1.22 : 1; // açılan mahalleler de sığsın
+      enUzak = clamp(96 / (2 * Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)) * oran), 98, 158) * genis;
       sinirla();
       kirli = true;
     };
@@ -239,7 +241,19 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       kam.yaw = damp(kam.yaw, kam.hyaw, 9, dt);
       kam.ekEgim = damp(kam.ekEgim, kam.hEkEgim, 9, dt);
       kam.y = damp(kam.y, kam.takip ? oyuncu.y : Math.max(0, yerY(kam.x, kam.z)) * 0.7, 5, dt);
-      const e = clamp(egim(kam.uz) + kam.ekEgim, 0.16, 1.35);
+      // Karakter bir binanın arkasında kaldıysa kamera yukarı kalkar
+      if (kam.takip && kam.uz < 40) {
+        _isin.origin.set(oyuncu.x, oyuncu.y + 1.2, oyuncu.z);
+        const e0 = clamp(egim(kam.uz) + kam.hEkEgim, 0.16, 1.35);
+        _isin.direction.set(Math.sin(kam.yaw) * Math.cos(e0), Math.sin(e0), Math.cos(kam.yaw) * Math.cos(e0));
+        const kapali = Object.keys(BINA_YERLERI).some((id) => {
+          const b = BINA_YERLERI[id];
+          return (g.durum.binalar?.[id] ?? 0) > 0 && kutuyaDeger(_isin, b, b.y, b.boy * 0.85, b.yari, b.don) < kam.uz;
+        });
+        kam.hKalk = kapali ? 0.62 : 0;
+      } else kam.hKalk = 0;
+      kam.kalk = damp(kam.kalk, kam.hKalk, 3.5, dt);
+      const e = clamp(egim(kam.uz) + kam.ekEgim + kam.kalk, 0.16, 1.35);
       const yakin = 1 - smoothstep(kam.uz, EN_YAKIN, 30);
       const c = Math.cos(e) * kam.uz;
       _v.set(kam.x, kam.y + 0.4 + yakin * 1.1, kam.z);
@@ -277,7 +291,7 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       const y = yerBul(anahtar);
       kam.hx = (v.x + y.x) / 2;
       kam.hz = (v.z + y.z) / 2;
-      kam.huz = Math.min(kam.huz, Math.max(30, enUzak * 0.36));
+      kam.huz = clamp(kam.huz, 24, Math.max(30, enUzak * 0.36));
       sinirla();
       baslat();
     };
@@ -542,10 +556,16 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
 
     // ---------- Oyun durumu ----------
     let sonOdak = null;
+    let sonAcik = guncel.current.durum.genisleme?.acik?.length ?? 0;
     const esitle = () => {
       const g = guncel.current;
       karakteriKur();
       if (koy.esitle(g.durum)) renderer.shadowMap.needsUpdate = true;
+      const acikSayisi = g.durum.genisleme?.acik?.length ?? 0;
+      if (acikSayisi !== sonAcik) {
+        sonAcik = acikSayisi;
+        boyutla();
+      }
       if (g.odak !== sonOdak) {
         sonOdak = g.odak;
         if (g.odak) {

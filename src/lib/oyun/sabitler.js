@@ -239,6 +239,8 @@ export const GAYRET_PUANLARI = {
   gorev: 10, // görev ilerlemesi (hadis, video, sınav, dava, namaz, aile…)
   mektup: 3, // Haberci'den mektup teslim almak
   komsu: 5, // komşu evini güzelleştirmek
+  bolge: 30, // köyü genişletip yeni mahalle açmak
+  eser: 20, // vakıf eseri kurmak
   misafir: 5, // köye yeni ahali yerleşmesi
   binaSeviye: 20, // bina kurma/yükseltme: hedef seviye × 20
   levelAtla: 100,

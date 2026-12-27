@@ -36,6 +36,7 @@ import {
 } from "./GorevlerEkrani";
 import { KoyMeydaniSahnesi, UretimSahnesi } from "./MekanSahnesi";
 import KendiEvimSahnesi from "./KendiEvimSahnesi";
+import KoyGenislemePaneli from "./KoyGenislemePaneli";
 import { BirlikPaneli } from "./BirlikVeFetihEkrani";
 
 const MEKAN_IKONLARI = {
@@ -85,6 +86,9 @@ function mekanBasligi(secim, durum) {
   if (secim.tur === "birlikBina") {
     const b = BIRLIK_BINALARI[secim.id];
     return { ikon: "🏕️", baslik: b?.ad ?? "Birlik Binası", alt: "Birlik Külliyesi" };
+  }
+  if (secim.tur === "genisleme") {
+    return { ikon: "🗺️", baslik: "Köyü Genişlet", alt: "Yeni mahalleler ve vakıf eserleri" };
   }
   if (secim.tur === "cinarAlti") {
     return { ikon: "🌳", baslik: "Birlik Meydanı · Çınar Altı", alt: "Köyler arası paylaşım ve sohbet" };
@@ -187,6 +191,7 @@ export default function Panel({ secim, oyun, kapat, onSecimDegistir }) {
               <HaberciKutusu oyun={oyun} onSecimDegistir={onSecimDegistir} />
             </div>
           )}
+          {secim.tur === "genisleme" && <KoyGenislemePaneli key={`${secim.id}-${secim.parsel}`} oyun={oyun} bolgeId={secim.id} parselNo={secim.parsel ?? null} />}
           {secim.tur === "birlikBina" && <BirlikBinaIcerik id={secim.id} oyun={oyun} />}
           {secim.tur === "cinarAlti" && <SosyalMeydanKutusu oyun={oyun} />}
           {secim.tur === "bolge" && (
@@ -461,6 +466,11 @@ function BinaIcerik({ id, oyun, onSecimDegistir, kapat }) {
           </div>
         </div>
 
+        {id === "otag" && (
+          <button type="button" onClick={() => onSecimDegistir({ tur: "genisleme" })} className="shrink-0 rounded-2xl bg-teal-900/70 px-4 py-2.5 text-sm font-black text-amber-100 ring-1 ring-amber-400/60">
+            🗺️ Köyü Genişlet
+          </button>
+        )}
         {/* Kurulu tüm binalarda (Konutlar dahil) İç Mekan <-> Yükseltme Geçiş Sekmeleri */}
         {icMekanAcik && (
           <div className="flex shrink-0 gap-1.5 rounded-2xl bg-stone-900 p-1.5 ring-1 ring-stone-700">

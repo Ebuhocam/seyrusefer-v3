@@ -136,6 +136,24 @@ export function useOyun(baslangic) {
     return j?.sonuc ?? null;
   };
 
+  // Köy genişletme: sisli bölgeyi aç / açık bölgeye vakıf eseri kur
+  const koyuGenislet = async (bolge) => {
+    const j = await gonder({ eylem: "koyuGenislet", bolge });
+    if (j?.sonuc?.mesaj) {
+      setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
+      sesCal("insa");
+    }
+    return j?.sonuc ?? null;
+  };
+  const vakifEseriKur = async (bolge, parsel, eser) => {
+    const j = await gonder({ eylem: "vakifEseriKur", bolge, parsel, eser });
+    if (j?.sonuc?.mesaj) {
+      setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
+      sesCal("insa");
+    }
+    return j?.sonuc ?? null;
+  };
+
   const tasAvi = async (oran) => {
     const j = await gonder({ eylem: "tasAvi", oran });
     if (j?.sonuc?.mesaj) setMesaj({ tur: "tamam", metin: j.sonuc.mesaj });
@@ -290,6 +308,8 @@ export function useOyun(baslangic) {
     tasAvi,
     komsuEviGuzellestir,
     evEsyasi,
+    koyuGenislet,
+    vakifEseriKur,
     ormanKesif,
     ormanAgacKes,
     uretimEtkilesim,

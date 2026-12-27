@@ -47,6 +47,7 @@ import {
   onKosulDurumu,
 } from "./gorevler";
 import { koyDavalariListesi, gocmenDurumu } from "./hikayeler";
+import { BOS_GENISLEME, ESER_HUZUR, GENISLEME_HUZUR, PARSEL_SAYISI, bolgeBilgisi, eserBilgisi } from "./genisleme";
 
 const SAAT_MS = 60 * 60 * 1000;
 const BOS_NAMAZ = { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0 };
@@ -84,6 +85,7 @@ export function baslangicDurumu(simdi, cinsiyet = "erkek", karakter = null) {
     mutluluk: 60,
     cozulenDavalar: [],
     sonGocmenKontrol: 0,
+    genisleme: BOS_GENISLEME,
     gorevlerTamam: false,
     gorevIlerlemesi: {},
     bugunNamaz: { ...BOS_NAMAZ },
@@ -721,6 +723,77 @@ export function tasAvi(d, oran, simdi) {
       miktar,
       puan,
       mesaj: `🪝 Taş Avı bitti! Kancanla +${miktar} Taş yakaladın${o >= 1 ? ", maşallah usta avcı!" : "."}`,
+    },
+  };
+}
+
+const KAYNAK_ADI = { erzak: "Mahsul", kereste: "Odun", tas: "Taş" };
+const eksikYaz = (eksik) => `Yetersiz kaynak: ${Object.entries(eksik).map(([k, m]) => `${m} ${KAYNAK_ADI[k]}`).join(", ")} daha gerekiyor.`;
+const bedelOde = (envanter, bedel) => {
+  const yeni = { ...envanter };
+  for (const [k, m] of Object.entries(bedel)) yeni[k] = (yeni[k] ?? 0) - m;
+  return yeni;
+};
+
+/** Köyün sisli bir bölgesini açar: yeni mahalle kurulur */
+export function koyuGenislet(d, bolgeId, simdi = Date.now()) {
+  const b = bolgeBilgisi(d, String(bolgeId));
+  if (!b) return { hata: "Böyle bir bölge yok." };
+  if (b.acik) return { hata: `${b.ad} zaten açık.` };
+  if (!b.levelYeterli) return { hata: `${b.ad} Level ${b.level}'de açılır.` };
+  if (!b.acilabilir) return { hata: eksikYaz(b.eksik) };
+  const g = d.genisleme ?? BOS_GENISLEME;
+  return {
+    durum: puanEkle(
+      {
+        ...d,
+        envanter: bedelOde(d.envanter, b.bedel),
+        mutluluk: Math.min(100, (d.mutluluk ?? 60) + GENISLEME_HUZUR),
+        genisleme: { acik: [...g.acik, b.id], eserler: { ...g.eserler, [b.id]: Array(PARSEL_SAYISI).fill(null) } },
+      },
+      GAYRET_PUANLARI.bolge,
+      simdi
+    ),
+    sonuc: {
+      bolge: b.id,
+      puan: GAYRET_PUANLARI.bolge,
+      huzur: GENISLEME_HUZUR,
+      mesaj: `🎉 Köyün büyüdü! ${b.ad} açıldı. +${GENISLEME_HUZUR} 😊 Huzur, +${GAYRET_PUANLARI.bolge} ⭐`,
+    },
+  };
+}
+
+/** Açık bölgenin boş parseline vakıf eseri kurar (her eserden köyde bir tane olur) */
+export function vakifEseriKur(d, bolgeId, parsel, kod, simdi = Date.now()) {
+  const b = bolgeBilgisi(d, String(bolgeId));
+  const p = Number(parsel);
+  if (!b || !Number.isInteger(p) || p < 0 || p >= PARSEL_SAYISI) return { hata: "Böyle bir parsel yok." };
+  if (!b.acik) return { hata: "Önce bu mahalleyi açmalısın." };
+  if (b.eserler[p]) return { hata: "Bu parselde zaten bir eser var." };
+  const e = eserBilgisi(d, String(kod));
+  if (!e) return { hata: "Böyle bir eser yok." };
+  if (e.yer) return { hata: `${e.ad} köyünde zaten kurulu.` };
+  if (!e.kurulabilir) return { hata: eksikYaz(e.eksik) };
+  const eserler = [...b.eserler];
+  eserler[p] = e.kod;
+  return {
+    durum: puanEkle(
+      {
+        ...d,
+        envanter: bedelOde(d.envanter, e.bedel),
+        mutluluk: Math.min(100, (d.mutluluk ?? 60) + ESER_HUZUR),
+        genisleme: { ...d.genisleme, eserler: { ...d.genisleme.eserler, [b.id]: eserler } },
+      },
+      GAYRET_PUANLARI.eser,
+      simdi
+    ),
+    sonuc: {
+      bolge: b.id,
+      parsel: p,
+      eser: e.kod,
+      puan: GAYRET_PUANLARI.eser,
+      huzur: ESER_HUZUR,
+      mesaj: `${e.ikon} ${e.ad} kuruldu, Allah kabul etsin! +${ESER_HUZUR} 😊 Huzur, +${GAYRET_PUANLARI.eser} ⭐`,
     },
   };
 }

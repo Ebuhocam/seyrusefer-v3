@@ -14,6 +14,8 @@ const PUAN_REHBERI = [
   { ikon: "📚", metin: "Ders Köşesi'nde 30 dk çalışmak", puan: `${GAYRET_PUANLARI.ders}` },
   { ikon: "📬", metin: "Haberci'den mektubu almak", puan: `${GAYRET_PUANLARI.mektup}` },
   { ikon: "🏡", metin: "Komşu evini güzelleştirmek", puan: `${GAYRET_PUANLARI.komsu}` },
+  { ikon: "🗺️", metin: "Köyü genişletip yeni mahalle açmak", puan: `${GAYRET_PUANLARI.bolge}` },
+  { ikon: "🕌", metin: "Vakıf eseri kurmak", puan: `${GAYRET_PUANLARI.eser}` },
   { ikon: "👥", metin: "Köye yeni ahali yerleşmesi", puan: `${GAYRET_PUANLARI.misafir}` },
   { ikon: "🏛️", metin: "Bina kurmak / yükseltmek", puan: `${GAYRET_PUANLARI.binaSeviye} × seviye` },
   { ikon: "📈", metin: "Level atlamak", puan: `${GAYRET_PUANLARI.levelAtla}` },

@@ -15,6 +15,8 @@ import {
   ormanHepsiniTopla,
   tasAvi,
   komsuEviGuzellestir,
+  koyuGenislet,
+  vakifEseriKur,
   ormanKesifYap,
   ormanAgacKes,
   uretimEtkilesim,
@@ -112,6 +114,12 @@ export async function POST(request) {
       break;
     case "gocmenTeklifEt":
       sonuc = gocmenTeklifEt(durum, simdi, Boolean(g.meydandanMi));
+      break;
+    case "koyuGenislet":
+      sonuc = koyuGenislet(durum, g.bolge, simdi);
+      break;
+    case "vakifEseriKur":
+      sonuc = vakifEseriKur(durum, g.bolge, g.parsel, g.eser, simdi);
       break;
     case "gelistirici": {
       if (!gelistiriciIzni(kullanici)) return hata("Yetkisiz", 403);

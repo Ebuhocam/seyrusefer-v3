@@ -27,11 +27,12 @@ const S = await import(new URL("sabitler.js", kok));
 const G = await import(new URL("gorevler.js", kok));
 const H = await import(new URL("hikayeler.js", kok));
 const EV = await import(new URL("evEsyalari.js", kok));
+const GN = await import(new URL("genisleme.js", kok));
 
 const SAAT = 3600_000;
 const GUN = 24 * SAAT;
 
-function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, tohum = 1, sessiz = true } = {}) {
+function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, koyAc = false, tohum = 1, sessiz = true } = {}) {
   // Tekrarlanabilir rastgelelik
   let t = tohum;
   Math.random = () => ((t = (t * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -142,6 +143,14 @@ function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, tohum = 1, s
       }
     }
 
+    // --- 8) Köy genişletme: gücü yettiği an bölge açar ve eser kurar (en savurgan hâl)
+    if (koyAc) {
+      for (const b of GN.GENISLEME_BOLGELERI) {
+        dene(E.koyuGenislet(d, b.id, simdi));
+        for (let p = 0; p < GN.PARSEL_SAYISI; p++) for (const kod of GN.ESER_KODLARI) dene(E.vakifEseriKur(d, b.id, p, kod, simdi));
+      }
+    }
+
     const son = d.level === S.LEVELLAR.length;
     const l = K.levelDurumu(d.level, d.binalar);
     if (son && l.binalarTamam && G.tumLevelGorevleriTamamMi(d.level, d.gorevIlerlemesi)) {
@@ -154,7 +163,7 @@ function oyna({ devamsizlik = 7, isciKullan = true, esyaAl = false, tohum = 1, s
       return { tikandi: true, level: d.level, gun, eksikGorev: eksik, hedefler: l.hedefler, envanter: d.envanter, levelGunleri };
     }
   }
-  return { tikandi: false, toplamGun: gun, levelGunleri, envanter: d.envanter, isciler: d.isciler, esya: EV.evEsyaSayisi(d.evEsyalari), kayit };
+  return { tikandi: false, toplamGun: gun, levelGunleri, envanter: d.envanter, isciler: d.isciler, esya: EV.evEsyaSayisi(d.evEsyalari), koy: `${d.genisleme.acik.length} mahalle ${GN.kurulanEserSayisi(d)} eser`, kayit };
 }
 
 const senaryolar = [
@@ -164,10 +173,14 @@ const senaryolar = [
   { ad: "3 günde 1 girmeyen öğrenci", ayar: { devamsizlik: 3, isciKullan: true }, enAz: 60, enCok: 150 },
   { ad: "Eline geçen her şeyi ev eşyasına harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: true, esyaAl: true }, enAz: 55, enCok: 110 },
   { ad: "İşçi kullanmayan ve her şeyi ev eşyasına harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: false, esyaAl: true }, enAz: 55, enCok: 150 },
+  { ad: "Eline geçen her şeyi köy genişletmeye harcayan öğrenci", ayar: { devamsizlik: 7, isciKullan: true, koyAc: true }, enAz: 55, enCok: 110 },
+  { ad: "Her şeyi hem eşyaya hem köy genişletmeye harcayan, işçi kullanmayan öğrenci", ayar: { devamsizlik: 7, isciKullan: false, esyaAl: true, koyAc: true }, enAz: 55, enCok: 165 },
 ];
 
+// İsteğe bağlı: yalnız seçilen senaryolar (ör. "npm run denge -- 7 8"); bütünü için sayı verilmez
+const secilen = process.argv.slice(2).map(Number).filter(Boolean);
 let hata = false;
-for (const s of senaryolar) {
+for (const s of senaryolar.filter((_, i) => !secilen.length || secilen.includes(i + 1))) {
   const sonuclar = [1, 7, 42].map((tohum) => oyna({ ...s.ayar, tohum }));
   console.log(`\n■ ${s.ad}`);
   for (const r of sonuclar) {
@@ -179,7 +192,7 @@ for (const s of senaryolar) {
     const uygun = r.toplamGun >= s.enAz && r.toplamGun <= s.enCok;
     if (!uygun) hata = true;
     console.log(
-      `  ${uygun ? "✓" : "✗"} ${r.toplamGun} gün (≈${(r.toplamGun / 7).toFixed(1)} hafta) | level başına gün: ${Object.values(r.levelGunleri).join(" · ")}${s.ayar.esyaAl ? ` | eşya: ${JSON.stringify(r.esya)}` : ""}`
+      `  ${uygun ? "✓" : "✗"} ${r.toplamGun} gün (≈${(r.toplamGun / 7).toFixed(1)} hafta) | level başına gün: ${Object.values(r.levelGunleri).join(" · ")}${s.ayar.esyaAl ? ` | eşya: ${JSON.stringify(r.esya)}` : ""}${s.ayar.koyAc ? ` | ${r.koy}` : ""}`
     );
   }
 }

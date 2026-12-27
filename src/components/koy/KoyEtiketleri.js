@@ -1,6 +1,7 @@
 "use client";
 import { ARSALAR, NOKTALAR, BINALAR, KAYNAKLAR, toplamKonutKapasitesi } from "@/lib/oyun/sabitler";
 import { kaynakAcikMi, meydanOlayDurumu, mektupBugunAlindi } from "@/lib/oyun/kurallar";
+import { GENISLEME_BOLGELERI, VAKIF_ESERLERI, bolgeBilgisi } from "@/lib/oyun/genisleme";
 
 // =============================================================
 // Köydeki yapıların üstündeki işaretler: kırmızı görev rozetleri ve 3B köyün isim levhaları
@@ -110,7 +111,7 @@ export function noktaGorevSayisi(id, oyun) {
 const Rozet = ({ children, baslik }) => (
   <span
     title={baslik}
-    className="pointer-events-none absolute -top-2 -right-2 z-30 grid h-6 min-w-6 place-items-center rounded-full bg-red-600 px-1.5 text-xs font-black text-white shadow-[0_4px_12px_rgba(220,38,38,0.85)] ring-2 ring-white"
+    className="pointer-events-none absolute -top-3.5 -right-3.5 z-30 grid h-6 min-w-6 place-items-center rounded-full bg-red-600 px-1.5 text-xs font-black text-white shadow-[0_4px_12px_rgba(220,38,38,0.85)] ring-2 ring-white"
   >
     {children}
   </span>
@@ -243,6 +244,35 @@ function NoktaEtiketi({ id, oyun, vurgulu, odakli }) {
   );
 }
 
+/** Sisli (açılmamış) bölge */
+function BolgeEtiketi({ bilgi }) {
+  return (
+    <>
+      <span
+        className={`grid h-10 w-10 place-items-center rounded-full text-lg shadow-lg ring-2 ${
+          bilgi.acilabilir ? "animate-pulse bg-emerald-600 ring-emerald-200" : bilgi.levelYeterli ? "bg-amber-600/90 ring-amber-200" : "bg-stone-800/70 ring-stone-400"
+        }`}
+      >
+        {bilgi.levelYeterli ? "🗺️" : "🔒"}
+      </span>
+      <Ad>
+        {bilgi.ad}
+        {!bilgi.levelYeterli && ` · Lv.${bilgi.level}`}
+      </Ad>
+    </>
+  );
+}
+
+function ParselEtiketi({ eser }) {
+  if (eser) return <Ad>{VAKIF_ESERLERI[eser].ad}</Ad>;
+  return (
+    <>
+      <span className="grid h-9 w-9 place-items-center rounded-full bg-amber-600/90 text-base shadow-lg ring-2 ring-amber-200">🔨</span>
+      <Ad>Eser kur</Ad>
+    </>
+  );
+}
+
 /** 3B köyde yapıların üstünde yüzen düğmeler (KoySahnesi3D çizer ve yerine koyar) */
 export function koyEtiketleri({ oyun, rehberHedefleri, kameraHedefleri }) {
   const secili = (liste, tur, id) => liste.some((h) => h.tur === tur && h.id === id);
@@ -258,5 +288,15 @@ export function koyEtiketleri({ oyun, rehberHedefleri, kameraHedefleri }) {
       ad: NOKTALAR[id].ad,
       icerik: <NoktaEtiketi id={id} oyun={oyun} vurgulu={secili(rehberHedefleri, "nokta", id)} odakli={secili(kameraHedefleri, "nokta", id)} />,
     })),
+    ...GENISLEME_BOLGELERI.flatMap(({ id }) => {
+      const bilgi = bolgeBilgisi(oyun.durum, id);
+      if (!bilgi.acik) return [{ anahtar: `bolge:${id}`, ad: `${bilgi.ad}: köyü genişlet`, icerik: <BolgeEtiketi bilgi={bilgi} /> }];
+      return bilgi.eserler.map((eser, i) => ({
+        anahtar: `parsel:${id}:${i}`,
+        ad: eser ? VAKIF_ESERLERI[eser].ad : `${bilgi.ad}: boş parsel`,
+        bos: !eser,
+        icerik: <ParselEtiketi eser={eser} />,
+      }));
+    }),
   ];
 }

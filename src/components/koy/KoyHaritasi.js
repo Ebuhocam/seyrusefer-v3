@@ -586,15 +586,16 @@ export default function KoyHaritasi({ baslangic }) {
           <KoySahnesi3D
             key={koySurum}
             ref={koy3Ref}
-            durum={{ binalar: durum.binalar, tarla: oyun.sahaNoktalari("erzak"), genisleme: null }}
+            durum={{ binalar: durum.binalar, tarla: oyun.sahaNoktalari("erzak"), genisleme: durum.genisleme }}
             karakter={oyun.karakter?.id}
             aktif={katman === "koy" && !secim && !duyuru.acik}
             odak={ilkRehberHedefi ? `${ilkRehberHedefi.tur}:${ilkRehberHedefi.id}` : null}
             altPay={rehberAcik && !rehberKucuk && !secim ? 0.34 : 0}
             etiketler={koyEtiketleri({ oyun, rehberHedefleri, kameraHedefleri: rehberKameraHedefleri })}
             onSec={(anahtar) => {
-              const [tur, id] = anahtar.split(":");
-              setSecim({ tur, id });
+              const [tur, id, no] = anahtar.split(":");
+              if (tur === "bolge" || tur === "parsel") setSecim({ tur: "genisleme", id, parsel: no ? Number(no) : null });
+              else setSecim({ tur, id });
             }}
             onUzaklik={({ yakin, uzak }) => setKoyUzaklik(yakin ? "yakin" : uzak ? "uzak" : "")}
             onAcilamadi={(sebep) => {
@@ -1110,6 +1111,18 @@ export default function KoyHaritasi({ baslangic }) {
             </span>
           )}
         </button>
+        {/* 3B köy ↔ resimli harita */}
+        {katman === "koy" && !duzenle && (
+          <button
+            type="button"
+            onClick={() => koyGorunumuAyarla(koy3B ? "2b" : "3b")}
+            aria-label={koy3B ? "Resimli haritaya geç" : "3B köye geç"}
+            title={koy3B ? "Resimli haritaya geç (cihazın yavaşsa)" : "3B köye geç"}
+            className="ust-levha grid h-9 w-11 place-items-center rounded-2xl text-xs font-black text-amber-100"
+          >
+            {koy3B ? "2B" : "3B"}
+          </button>
+        )}
         {!resimli && (
           <button
             type="button"

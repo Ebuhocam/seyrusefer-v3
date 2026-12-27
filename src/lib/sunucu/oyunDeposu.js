@@ -5,6 +5,7 @@ import { baslangicDurumu } from "@/lib/oyun/eylemler";
 import { KARAKTERLER, KARAKTER_KODLARI } from "@/lib/oyun/sabitler";
 import { levelGorevTanimlari, oyunGunu } from "@/lib/oyun/gorevler";
 import { esyaPaketAc, esyaPaketle } from "@/lib/oyun/evEsyalari";
+import { genislemePaketAc, genislemePaketle } from "@/lib/oyun/genisleme";
 
 const BOS_NAMAZ = { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0 };
 
@@ -124,6 +125,8 @@ export async function durumOku(kullaniciId) {
   // Kendi Evim eşyaları: envanter = seçilenler, son_toplama = sahip olunanlar (evEsyalari.js paketler)
   const esyaSatiri = tumKaynakSatirlari.ev_esyalari;
   const evEsyalari = esyaPaketAc(esyaSatiri?.envanter, esyaSatiri?.son_toplama);
+  // Köy genişletme: açık bölgeler ve kurulan vakıf eserleri (genisleme.js paketler)
+  const genisleme = genislemePaketAc(tumKaynakSatirlari.koy_genislik?.envanter, tumKaynakSatirlari.koy_eserler?.envanter);
   // Taş Ocağı oyun sırası: envanter 1 = kırma, 2 = yakalama; son_toplama = oynandığı TR gün numarası
   const madenModSatir = tumKaynakSatirlari.maden_mod;
   const madenMod = madenModSatir?.son_toplama
@@ -181,6 +184,7 @@ export async function durumOku(kullaniciId) {
     madenMod,
     komsuEvleri,
     evEsyalari,
+    genisleme,
     puan,
     puanHafta,
     gorevIlerlemesi: Object.fromEntries(
@@ -201,6 +205,7 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
   const tanimlar = Object.fromEntries(levelGorevTanimlari(durum.level, ayarlar).map((t) => [t.kod, t]));
   const n = durum.bugunNamaz ?? BOS_NAMAZ;
   const esya = esyaPaketle(durum.evEsyalari);
+  const genisleme = genislemePaketle(durum.genisleme);
   const mutluluk = Math.min(100, Math.max(0, Number(durum.mutluluk ?? 60)));
   const insanSayisi = Math.max(0, Number(durum.envanter?.insan ?? 5));
   const cozulenJson = JSON.stringify(Array.isArray(durum.cozulenDavalar) ? durum.cozulenDavalar : []);
@@ -318,6 +323,17 @@ export async function durumYaz(kullaniciId, durum, islemSaati = null, ayarlar = 
             )
             .bind(kullaniciId, esya.secili, esya.sahip),
         ]
+      : []),
+    // Köyünü hiç genişletmemiş öğrenci için satır yazılmaz
+    ...(genisleme.genislik > 0
+      ? [["koy_genislik", genisleme.genislik], ["koy_eserler", genisleme.eserler]].map(([ad, deger]) =>
+          d
+            .prepare(
+              `INSERT INTO kaynaklar (kullanici_id, kaynak, envanter, son_toplama) VALUES (?1, ?2, ?3, 0)
+               ON CONFLICT(kullanici_id, kaynak) DO UPDATE SET envanter = ?3`
+            )
+            .bind(kullaniciId, ad, deger)
+        )
       : []),
     d
       .prepare(
