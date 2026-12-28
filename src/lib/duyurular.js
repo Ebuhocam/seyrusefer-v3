@@ -10,6 +10,21 @@ export const DUYURU_IKONLARI = ["📢", "🎉", "✨", "🏡", "🕌", "📚", "
 
 export const GUNCELLEME_DUYURULARI = [
   {
+    id: "g-2026-12-28-koy",
+    ikon: "🏘️",
+    baslik: "Köyümüz 3 boyutlu oldu!",
+    tarih: "2026-12-28T03:30:00+03:00",
+    metin: "Artık köyünün içinde geziyorsun. Yenilikler:",
+    maddeler: [
+      { ikon: "👣", metin: "Yere dokun, karakterin oraya yürüsün. Bir binaya dokununca içine gir." },
+      { ikon: "🔄", metin: "İki parmağınla yaklaş ve döndür. ↻ düğmesi de köyü çevirir." },
+      { ikon: "🗺️", metin: "Köyünü genişlet: Çınaraltı, Gün Doğusu, Dere Boyu ve Yayla mahalleleri seni bekliyor." },
+      { ikon: "⛲", metin: "Yeni mahallelere çeşme, kütüphane, imaret gibi vakıf eserleri kur." },
+      { ikon: "🏮", metin: "Mektep'te İlim Yolu açıldı: soruları çöz, kandilleri yak, yıldızları topla." },
+      { ikon: "📱", metin: "Telefonun yavaşlarsa 2B düğmesiyle resimli haritaya dönebilirsin." },
+    ],
+  },
+  {
     id: "g-2026-12-28-evler",
     ikon: "🏡",
     baslik: "Evler artık 3 boyutlu!",

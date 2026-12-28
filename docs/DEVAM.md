@@ -152,3 +152,13 @@ Proje sahibi: Ebubekir Hoca (ortaokul DKAB öğretmeni). Kod yazmıyor, Türkçe
 - **📢 Duyuru Panosu:** haritanın sağ altındaki 📢 düğmesi (`DuyuruPanosu.js`). Yeni duyuru varsa pano oyuna girişte bir kez kendiliğinden açılır (cihazda hesap başına hatırlanır; ilk tanıtım turunda açılmaz). Hoca **Yönetim → 📢 Duyuru Panosu** sekmesinden yazar, düzeltir, siler (`/api/admin/duyuru`, `oyun_ayarlari` tablosunda `duyurular` satırı; veritabanı geçişi yok).
 - **Her yeni sürümde:** `src/lib/duyurular.js` → `GUNCELLEME_DUYURULARI` listesinin en üstüne yeni duyuru eklenir (id bir daha değişmez).
 - **Yayın:** Hoca'nın onayıyla 28 Aralık'ta `master` dalına gönderildi. Sorun çıkarsa bir önceki canlı sürüm: `aff996b`.
+
+## 28 Aralık 2026 (2) — 3B köy, köy genişletme, İlim Yolu (YAYINLANMADI, yerel `koy-3b` dalında)
+**Durum:** Hepsi yalnızca Hoca'nın bilgisayarında, `koy-3b` dalında kayıtlı. GitHub'a gönderilmedi. Hoca görüp "yayınla" derse `koy-3b` → `master` birleştirilip gönderilir (`master`'a gönderim = canlı yayın).
+- **3B köy:** `src/components/koy/koy3d/*` (sahne parçaları), `KoySahnesi3D.js` (kamera, yürüme, dokunma), `KoyEtiketleri.js` (isimler ve bildirim sayıları), `KoyHaritasi.js` (köy katmanı 3B; Birlik alanı ve Genel harita hâlâ resim). "2B/3B" düğmesi (`src/lib/koyGorunum.js`); 3B açılamazsa veya çok yavaşsa resimli harita gelir. Geliştirmede `window.__koy3B`.
+- **Donma dersi:** Ekran kartına kare biriktirilirse `setSize` 2 sn donduruyordu. `kareCiz` artık kart geride kalınca yeni kare vermiyor (`fenceSync`); çözünürlük ancak ~30 karenin altında düşüyor.
+- **Köy genişletme:** `src/lib/oyun/genisleme.js` — 4 mahalle (level 2/4/6/8), 8 vakıf eseri (ayet/hadis notlu). `kaynaklar` satırları `koy_genislik`, `koy_eserler`; yeni veritabanı geçişi yok. Arayüz `KoyGenislemePaneli.js`.
+- **İlim Yolu:** `src/lib/oyun/ilimYolu.js` (120 soru, level başına 12) + `IlimYoluOyunu.js` (Mektep'te 4. sekme). Cevapları sunucu denetler; yıldız ödülü yalnızca yeni yıldız için verilir (en çok 30 yıldız).
+- **Denge testi** 9 senaryo; senaryo numarası verilebilir (`node --no-warnings scripts/denge-testi.mjs 1 3`). "Hiç işçi almayan, bütün eşyayı ve genişlemeyi satın alan" uç öğrenci için sınır 150 → 165 gün yapıldı (sonuç 164).
+- **Ozan Dede sesleri üretilmedi:** ElevenLabs'te oturum açık değildi. Metinler hazır: `docs/ozan_dede_sesleri.md`.
+- **Hoca'nın bakması gerekenler:** 8 eserin ayet/hadis metinleri, 120 soru, gerçek telefonda deneme.
