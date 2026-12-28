@@ -222,7 +222,7 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       kamera.updateProjectionMatrix();
       renderer.setSize(en, boy, false);
       // Uzaktan bakışta köyün tamamı sığsın (dik ekranda daha uzağa çekilir)
-      const genis = guncel.current.durum?.genisleme?.acik?.length ? 1.22 : 1; // açılan mahalleler de sığsın
+      const genis = guncel.current.durum?.genisleme?.acik?.length ? (oran < 0.8 ? 1.5 : 1.22) : 1; // açılan mahalleler de sığsın
       enUzak = clamp(96 / (2 * Math.tan(THREE.MathUtils.degToRad(kamera.fov / 2)) * oran), 98, 158) * genis;
       sinirla();
       kirli = true;
@@ -648,7 +648,9 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
     };
 
     // ---------- Hız emniyeti ----------
-    const hedefKareMs = 1000 / profil.fps;
+    // Köyde netlik, 60 kareden önemlidir: çözünürlük ancak saniyede ~30 karenin altına inince düşer
+    const hedefKareMs = Math.max(24, 1000 / profil.fps);
+    const enAzOran = profil.ad === "yuksek" ? 0.75 : 0.65;
     let kareSayisi = 0;
     let kareToplam = 0;
     let yavas = 0;
@@ -659,8 +661,9 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       const ortalama = kareToplam / kareSayisi;
       kareSayisi = kareToplam = 0;
       if (ortalama < hedefKareMs * 1.4) return void (yavas = 0);
-      if (pikselOrani > 0.65) {
-        pikselOrani = Math.max(0.65, pikselOrani * 0.8);
+      if (pikselOrani > enAzOran) {
+        // Tek seferde yeterince iner: her değişiklik ekran kartını bekletir, sık sık yapılmaz
+        pikselOrani = Math.max(enAzOran, pikselOrani * clamp(Math.sqrt(hedefKareMs / ortalama), 0.62, 0.85));
         renderer.setPixelRatio(pikselOrani);
         boyutla();
       } else if (ortalama > 115 && ++yavas >= 3) guncel.current.onAcilamadi?.("yavas");
@@ -680,8 +683,16 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       sonKare = 0;
       zamanlayici.sonraki(kareCiz);
     };
+    // Ekran kartı geride kaldıysa yeni kare verilmez: birikirse dokunuş gecikir, boyut değişince ekran donar
+    const gl = renderer.getContext();
+    const isler = [];
+    const kartMesgul = () => {
+      while (isler.length && gl.getSyncParameter(isler[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(isler.shift());
+      return isler.length >= 2;
+    };
     function kareCiz() {
       if (bitti) return;
+      if (kartMesgul() && performance.now() - sonKare < 1000) return zamanlayici.sonraki(kareCiz);
       const dt = olcer.guncelle();
       const t = olcer.gecen();
       const simdi = performance.now();
@@ -705,6 +716,8 @@ export default function KoySahnesi3D({ ref, durum, karakter, etiketler, odak = n
       if (hedefHalka.visible) hedefHalka.scale.setScalar((0.95 + Math.sin(t * 6) * 0.14) * (1 + kam.uz / 120));
       koy.guncelle(t, dt, oyuncu);
       renderer.render(sahne, kamera);
+      isler.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+      gl.flush();
       etiketleriKoy();
       if (!acildi && (koy.hazirMi() || simdi - basla > 6000)) {
         acildi = true;

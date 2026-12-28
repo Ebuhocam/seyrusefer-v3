@@ -81,7 +81,7 @@ export const VAKIF_ESERLERI = {
     aciklama: "Kitap okumak isteyen herkese açık, sessiz ve aydınlık bir çatı.",
     deger: "İlim",
     not: "“Kim ilim öğrenmek için bir yola girerse Allah ona cennetin yolunu kolaylaştırır.”",
-    kaynak: "Müslim, Zikir, 38",
+    kaynak: "Müslim, Zikir, 39",
     bedel: { kereste: 28, tas: 16 },
   },
   degirmen: {
